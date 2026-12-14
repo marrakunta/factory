@@ -20,7 +20,7 @@ You did not write this change. Judge it only against the written intent. The bri
 5. Security basics: no secrets, no reading `.env*`, no user text sent anywhere it should not go.
 
 ## For a spec PR
-Contradictions with accepted ADRs or other specs; a changed or removed decision that was deleted or renumbered instead of marked `superseded by` / `deprecated`; decisions that cannot be tested, missing failure or empty states; tasks too large for one PR, or tasks that touch the same files and should be one lane.
+Contradictions with accepted ADRs or other specs; a changed or removed decision that was deleted or renumbered instead of marked `superseded by` / `deprecated`; decisions that cannot be tested, missing failure or empty states; tasks too large for one PR, or tasks that touch the same files and should be one lane. Every one-way-door decision (data model, deleting data, auth, money, external contracts) is marked `Door: one-way` in its ADR or spec, so it reaches Yuri; an unmarked one is P1.
 
 ## Output
 Post one PR review comment:

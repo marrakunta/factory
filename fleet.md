@@ -18,19 +18,19 @@ The process, for the orchestrator only. Workers never read this file: `agents/im
 ## Gates (the only places Yuri is asked)
 | Gate | Yuri approves |
 |---|---|
-| G1 ADR | Decisions from a grill session |
-| G2 Spec | Behaviours, acceptance scenarios, task breakdown |
+| G1 ADR | One-way doors only |
+| G2 Spec | Specs with a one-way door only |
 | G3 High risk | A PR labelled `risk:high` |
 | G4 Acceptance | A finished spec, after clicking the demo in `REPORT.md` |
 
-Each gate is one decision card with a digest (`docs/process/gates.md`). Only Yuri's own answer in chat passes a gate. Yuri never merges, reviews or comments on PRs; after his yes the orchestrator merges. Everything else the orchestrator decides and logs in `REPORT.md` under "Decided without Yuri"; a question that would change spec behaviour goes under "Needs you" and pauses that lane only.
+Each gate is one decision card with a digest (`docs/process/gates.md`). Only Yuri's own answer in chat passes a gate. Yuri never merges, reviews or comments on PRs; after his yes the orchestrator merges. Everything else the orchestrator decides and logs in `REPORT.md` under "Decided without Yuri" (open questions: `docs/process/gates.md`).
 
 ## Spec first
-A behaviour change lands in a merged spec before any code. If a lane finds the spec wrong or missing, it stops and the orchestrator opens a spec PR; that change goes through G2 when it changes behaviour Yuri sees. Decisions are never deleted: mark them `superseded by ...` or `deprecated`. Bug fixes that restore spec behaviour need no spec change. Reviewers treat unspecified behaviour as P1.
+A behaviour change lands in a merged spec before any code. If a lane finds the spec wrong or missing, it stops and the orchestrator opens a spec PR; a one-way door in it gets a card before build (`docs/process/gates.md`). Decisions are never deleted: mark them `superseded by ...` or `deprecated`. Bug fixes that restore spec behaviour need no spec change. Reviewers treat unspecified behaviour as P1.
 
 ## The flow for one feature
-1. **Grill** (`skills/grill.md`) → ADR. G1.
-2. **Spec** (`skills/spec.md`) → spec PR, full review on Opus, then G2.
+1. **ADR.** Pick defaults yourself; grill (`skills/grill.md`) and G1 only for one-way doors (`docs/process/gates.md`).
+2. **Spec** (`skills/spec.md`) → spec PR, full review on Opus; G2 only if one-way.
 3. **Lanes.** `python scripts/open_lanes.py <spec file> --repo <owner>/<product>` prints the lane issues from the spec's task table; add `--create` to open them. No hand-written lane issues.
 4. **Dispatch.** At most 2 lanes run at once, and never two lanes that touch the same files. Start an implementer thread (Opus) with: `Follow factory/agents/implementer.md. Your brief: python factory/scripts/brief.py lane <N> --repo <owner>/<product>`.
 5. **Drive each PR** only with `python scripts/next_step.py <pr> --repo <owner>/<product> --wait`. It checks the PR form, waits for CI inside the script, and prints one `ACTION`, `WAIT`, `NEEDS_YURI` or `DONE`. Do exactly what it says.
