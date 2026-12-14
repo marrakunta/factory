@@ -1,20 +1,32 @@
 #!/usr/bin/env python3
-"""Separation of duties: the implementer cannot edit QA's tests, and QA cannot edit product code.
+"""Separation of duties between the implementer and QA, checked on every PR.
 
-Protected (QA-owned) paths: qa/** and .github/workflows/qa*.yml.
-- A PR labelled `qa` (the QA thread's PR) may change only protected paths.
-- Any other PR may not change protected paths, with one exception: it may delete lines
-  from qa/pending.txt, which switches on the QA tests of the scenarios it implements.
-- A PR labelled `qa-tooling` (a process change to these tools) is exempt; its review checks it.
+CI runs this file from the BASE branch (workflow `qa-guard`, pull_request_target), so a PR
+cannot weaken the guard that judges it. Labels are claims by the PR author, not proof: they
+only choose which narrow set of files a PR may touch, and the reviewer checks the file list.
 
-Usage: python qa/tools/guard.py --base origin/main --labels "risk:low,qa"
+Zones:
+  tests    qa/acceptance/**/*.ts     written only by QA PRs (label `qa`)
+  pending  qa/pending.txt            QA PRs add or remove lines; any other PR may only delete lines
+                                     (or add comments)
+  tools    other qa/**, .github/workflows/qa*   only `qa-tooling` PRs, never together with tests
+Every PR, whatever its labels:
+  - files under qa/acceptance/ import only @playwright/test, node:*, qa/ helpers and shared/;
+  - no added line outside qa/ contains `Stryker disable` (it would hide code from mutation testing).
+
+Usage (from the PR checkout): python3 <base copy>/guard.py --base origin/main --labels "risk:low,qa"
 """
 import argparse
+import re
 import subprocess
 import sys
+from pathlib import Path
 
-PROTECTED = ("qa/", ".github/workflows/qa")
+TESTS = "qa/acceptance/"
 PENDING = "qa/pending.txt"
+TOOLS = ("qa/", ".github/workflows/qa")
+IMPORT = re.compile(r"""(?:^|\n)\s*(?:import|export)\b[^;'"]*?from\s*["']([^"']+)["']|\bimport\(\s*["']([^"']+)["']\s*\)|\brequire\(\s*["']([^"']+)["']\s*\)""")
+ALLOWED_IMPORT = re.compile(r"^(@playwright/test$|node:|\./|\.\./(?!\.\./)|\.\./\.\./shared/)")
 
 
 def git(*args: str) -> str:
@@ -24,30 +36,62 @@ def git(*args: str) -> str:
 def changed(base: str) -> list[str]:
     names = []
     for line in git("diff", "--name-status", "-M", f"{base}...HEAD").splitlines():
-        parts = line.split("\t")
-        names += parts[1:]  # a rename lists old and new path; both count
+        names += line.split("\t")[1:]  # a rename lists old and new path; both count
     return sorted(set(names))
 
 
-def only_deletions(base: str, path: str) -> bool:
-    diff = git("diff", "--unified=0", f"{base}...HEAD", "--", path)
-    body = [ln for ln in diff.splitlines() if not ln.startswith(("+++", "---", "@@", "diff ", "index "))]
-    return all(ln.startswith("-") for ln in body)
+def added_lines(base: str, path: str | None = None) -> list[tuple[str, str]]:
+    """(file, line) for every added line in the diff, optionally of one file."""
+    out, current = [], ""
+    for ln in git("diff", "--unified=0", f"{base}...HEAD", *(["--", path] if path else [])).splitlines():
+        if ln.startswith("+++ "):
+            current = ln[6:] if ln.startswith("+++ b/") else ""
+        elif ln.startswith("+") and not ln.startswith("+++"):
+            out.append((current, ln[1:]))
+    return out
+
+
+def zone(f: str) -> str:
+    if f.startswith(TESTS) and f.endswith(".ts"):
+        return "tests"
+    if f == PENDING:
+        return "pending"
+    if f.startswith(TOOLS):
+        return "tools"
+    return "product"
 
 
 def problems(files: list[str], labels: set[str], pending_only_deleted: bool) -> list[str]:
-    if "qa-tooling" in labels:
-        return []
-    prot = [f for f in files if f.startswith(PROTECTED)]
-    if "qa" in labels:
-        return [f"QA PR changes product file {f}: QA writes tests only, under qa/" for f in files if f not in prot]
     out = []
-    for f in prot:
-        if f == PENDING and pending_only_deleted:
-            continue
-        out.append(f"{f} is owned by QA: ask for a QA change instead of editing it"
-                   + (" (pending.txt: only deleting lines is allowed)" if f == PENDING else ""))
+    for f in files:
+        z = zone(f)
+        if "qa" in labels:  # the QA thread: tests and pending only
+            if z in ("product", "tools"):
+                out.append(f"QA PR changes {f}: QA PRs change only qa/acceptance/ and qa/pending.txt")
+        elif z == "tests":
+            out.append(f"{f} is a QA test: only a QA PR (label qa) may change it; ask the orchestrator")
+        elif z == "pending" and not pending_only_deleted:
+            out.append(f"{f}: outside a QA PR you may only delete lines (switch your scenarios on)")
+        elif z == "tools" and "qa-tooling" not in labels:
+            out.append(f"{f} is a QA tool: only a qa-tooling PR (full Opus review) may change it")
+    if {"qa", "qa-tooling"} <= labels:
+        out.append("a PR cannot be both qa and qa-tooling")
     return out
+
+
+def import_problems(root: Path) -> list[str]:
+    out = []
+    for f in sorted((root / TESTS).rglob("*.ts")):
+        for m in IMPORT.finditer(f.read_text()):
+            spec = next(g for g in m.groups() if g)
+            if not ALLOWED_IMPORT.search(spec):
+                out.append(f"{f.relative_to(root)} imports {spec}: QA tests are black-box (only @playwright/test, node:*, qa/ helpers, shared/)")
+    return out
+
+
+def disable_problems(lines: list[tuple[str, str]]) -> list[str]:
+    return [f"{f} adds `Stryker disable`: mutation exclusions are a qa-tooling change"
+            for f, ln in lines if "Stryker disable" in ln and not f.startswith("qa/")]
 
 
 def main() -> None:
@@ -57,7 +101,9 @@ def main() -> None:
     a = ap.parse_args()
     files = changed(a.base)
     labels = {x.strip() for x in a.labels.split(",") if x.strip()}
-    found = problems(files, labels, PENDING not in files or only_deletions(a.base, PENDING))
+    # Adding comment or blank lines (the file's header) is harmless; adding a scenario is not.
+    pending_ok = PENDING not in files or not [ln for _, ln in added_lines(a.base, PENDING) if ln.split("#")[0].strip()]
+    found = problems(files, labels, pending_ok) + import_problems(Path(".")) + disable_problems(added_lines(a.base))
     for p in found:
         print(f"ERROR {p}")
     print(f"guard: {len(files)} changed files, labels {sorted(labels) or '-'}, {len(found)} problems")

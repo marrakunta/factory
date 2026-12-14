@@ -14,12 +14,17 @@ const pending = readFileSync(new URL("./pending.txt", import.meta.url), "utf8")
 const root = new URL("..", import.meta.url).pathname;
 const servers = [base.webServer ?? []].flat().map((s) => ({ ...s, cwd: s.cwd ?? root }));
 
+// QA_ONLY_PENDING=1 runs just the pending tests: before the lane merges they must FAIL,
+// which proves they can fail without anyone reading the implementation (agents/qa.md).
+const onlyPending = !!process.env.QA_ONLY_PENDING;
+const pendingRe = pending.length ? new RegExp(pending.map((p) => `@${p}\\b`).join("|")) : undefined;
+
 export default defineConfig({
   ...base,
   webServer: servers,
   testDir: "./acceptance",
   testMatch: "**/*.qa.ts",
-  grepInvert: pending.length ? new RegExp(pending.map((p) => `@${p}\\b`).join("|")) : undefined,
+  ...(onlyPending ? { grep: pendingRe ?? /a^/ } : { grepInvert: pendingRe }),
   reporter: process.env.CI
     ? [["list"], ["html", { open: "never", outputFolder: "../playwright-report-qa" }]]
     : "list",

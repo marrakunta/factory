@@ -31,6 +31,7 @@ import door_check  # noqa: E402
 MAX_REVIEW_ROUNDS = 4
 LIGHT_REVIEW_MAX_LINES = 400  # risk:low PRs at or under this many changed lines get a light review
 WAIT_POLL_SECONDS = 30
+QA_PATHS = ("qa/", ".github/workflows/qa")  # docs/process/qa.md: QA-owned files get a full Opus review
 LANE_FORM_HEADINGS = ["## Intent", "## Spec coverage", "## Risk and door", "## Verification"]
 
 
@@ -105,6 +106,7 @@ def gh_pr(number: str, repo: str | None = None) -> dict:
         "changedLines": (pr.get("additions") or 0) + (pr.get("deletions") or 0),
         "repo": base.removeprefix("repos/"),
         "doorProblems": door_problems,
+        "touchesQa": any(f["filename"].startswith(QA_PATHS) for f in gh_list(f"{base}/pulls/{number}/files")),
     }
 
 
@@ -245,11 +247,12 @@ def fixes_need_no_rereview(pr: dict) -> bool:
 def review_plan(pr: dict, earlier_verdicts: int) -> tuple[str, str]:
     """(mode, model) for the next review round. See fleet.md, 'Review by risk'."""
     risk = risk_of(pr)
-    model = "opus" if is_spec_pr(pr) or risk == "high" else "sonnet"
+    qa = pr.get("touchesQa", False)  # tests and tools that judge other PRs: a weak one hides every later bug
+    model = "opus" if is_spec_pr(pr) or risk == "high" or qa else "sonnet"
     if earlier_verdicts:
         sha = last_reviewed_sha(pr)
         return (f"delta ({sha}..{pr.get('headSha', 'HEAD')[:12]})" if sha else "delta (since the last review)"), model
-    if risk == "low" and not is_spec_pr(pr) and pr.get("changedLines", 0) <= LIGHT_REVIEW_MAX_LINES:
+    if risk == "low" and not is_spec_pr(pr) and not qa and pr.get("changedLines", 0) <= LIGHT_REVIEW_MAX_LINES:
         return "light", model
     return "full", model
 

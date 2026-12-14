@@ -10,6 +10,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import guard  # noqa: E402
 import test_smells  # noqa: E402
+import mutate_changed  # noqa: E402
 import trace  # noqa: E402
 from brief import scenario_ids_full, task_row  # noqa: E402
 
@@ -37,14 +38,27 @@ class TraceTest(unittest.TestCase):
         return d
 
     def test_states_and_retired(self):
-        d = self.tree('test("@S001-A1 x", ...)\ntest("@S001-A10b y", ...)', "S001-A10b  # lane T2\n")
+        d = self.tree('test("@S001-A1 x", () => {})\ntest("@S001-A10b y", () => {})', "S001-A10b  # lane T2\n")
         rows, errors = trace.report(d, None)
         self.assertEqual(errors, [])
         self.assertEqual({r["id"]: r["state"] for r in rows},
                          {"S001-A1": "live", "S001-A2": "missing", "S001-A10b": "pending"})
 
+    def test_only_titles_of_running_tests_count(self):
+        d = self.tree('// @S001-A1 in a comment\ntest.skip("@S001-A10b later #3", () => {});\nit("checks @S001-A2", () => {});')
+        rows, _ = trace.report(d, None)
+        self.assertEqual({r["id"]: r["state"] for r in rows},
+                         {"S001-A1": "missing", "S001-A2": "live", "S001-A10b": "missing"})
+
+    def test_finished_spec_is_always_strict(self):
+        d = self.tree('test("@S001-A1 x", () => {});')
+        spec = d / "specs" / "001-x.md"
+        self.assertEqual(trace.finished_specs(d), [])
+        spec.write_text(spec.read_text().replace("# Spec 001: X", "# Spec 001: X\n\n- Status: Approved, pending acceptance"))
+        self.assertEqual(trace.finished_specs(d), ["001"])
+
     def test_unknown_tag_and_orphan_pending_are_errors(self):
-        d = self.tree('test("@S001-A3 retired", ...)', "S001-A2\n")
+        d = self.tree('test("@S001-A3 retired", () => {})', "S001-A2\n")
         _, errors = trace.report(d, None)
         self.assertEqual(len(errors), 2)
 
@@ -54,17 +68,36 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(guard.problems(["web/a.ts"], set(), True), [])
         self.assertEqual(len(guard.problems(["web/a.ts", "qa/acceptance/a.qa.ts"], set(), True)), 1)
         self.assertEqual(len(guard.problems([".github/workflows/qa.yml"], {"risk:low"}, True)), 1)
+        self.assertEqual(len(guard.problems(["qa/mutation.json"], set(), True)), 1)
 
     def test_lane_pr_may_only_delete_pending_lines(self):
         self.assertEqual(guard.problems(["qa/pending.txt"], set(), True), [])
         self.assertEqual(len(guard.problems(["qa/pending.txt"], set(), False)), 1)
 
-    def test_qa_pr_cannot_touch_product(self):
+    def test_qa_pr_touches_only_tests_and_pending(self):
         self.assertEqual(guard.problems(["qa/acceptance/a.qa.ts", "qa/pending.txt"], {"qa"}, False), [])
-        self.assertEqual(len(guard.problems(["qa/x.qa.ts", "web/src/a.ts"], {"qa"}, False)), 1)
+        self.assertEqual(len(guard.problems(["qa/acceptance/x.qa.ts", "web/src/a.ts"], {"qa"}, False)), 1)
+        self.assertEqual(len(guard.problems(["qa/tools/trace.py"], {"qa"}, False)), 1)
 
-    def test_tooling_label_is_exempt(self):
+    def test_tooling_label_never_covers_tests_or_pending_additions(self):
         self.assertEqual(guard.problems(["qa/tools/guard.py", "package.json"], {"qa-tooling"}, False), [])
+        self.assertEqual(len(guard.problems(["qa/acceptance/a.qa.ts"], {"qa-tooling"}, True)), 1)
+        self.assertEqual(len(guard.problems(["qa/pending.txt"], {"qa-tooling"}, False)), 1)
+        self.assertIn("a PR cannot be both qa and qa-tooling", guard.problems(["qa/x"], {"qa", "qa-tooling"}, True))
+
+    def test_black_box_imports(self):
+        d = Path(tempfile.mkdtemp())
+        (d / "qa" / "acceptance").mkdir(parents=True)
+        (d / "qa" / "acceptance" / "ok.qa.ts").write_text(
+            'import { test } from "@playwright/test";\nimport type { Snapshot } from "../../shared/protocol.js";\n'
+            'import { readFileSync } from "node:fs";\nimport { twoBrowsers } from "./helpers.js";\n')
+        self.assertEqual(guard.import_problems(d), [])
+        (d / "qa" / "acceptance" / "bad.qa.ts").write_text(
+            'import { SyncEngine } from "../../web/src/sync/SyncEngine.js";\nconst m = await import("../../server/src/hub.js");\n')
+        self.assertEqual(len(guard.import_problems(d)), 2)
+
+    def test_stryker_disable_is_refused_outside_qa(self):
+        self.assertEqual(len(guard.disable_problems([("web/src/a.ts", "// Stryker disable all"), ("qa/README.md", "Stryker disable")])), 1)
 
 
 class SmellsTest(unittest.TestCase):
@@ -98,10 +131,31 @@ class SmellsTest(unittest.TestCase):
             "store.test.ts", 'vi.mock("./store");\nit("x", () => { expect(1 + f()).toBe(2); });')])
 
 
+class MutationTest(unittest.TestCase):
+    CONF = {"mutate": ["server/src/*.ts", "web/src/sync/*.ts"], "exclude": ["server/src/main.ts"]}
+
+    def test_targets_and_escaped_logic(self):
+        files = ["server/src/hub.ts", "server/src/main.ts", "web/src/ui/App.tsx", "web/src/lib/clock.ts",
+                 "server/test/hub.test.ts", "qa/acceptance/a.qa.ts", "README.md"]
+        self.assertEqual(mutate_changed.targets(files, self.CONF), ["server/src/hub.ts"])
+        self.assertEqual(mutate_changed.unmatched(files, self.CONF), ["web/src/lib/clock.ts", "web/src/ui/App.tsx"])
+
+    def test_per_file_scores(self):
+        d = Path(tempfile.mkdtemp()) / "m.json"
+        d.write_text('{"files": {"a.ts": {"mutants": [{"status": "Killed"}, {"status": "Killed"}]},'
+                     ' "b.ts": {"mutants": [{"status": "Survived"}, {"status": "NoCoverage"}, {"status": "Timeout"}]}}}')
+        total, _, per_file = mutate_changed.score(d)
+        self.assertEqual(round(total), 60)
+        self.assertEqual({k: round(v) for k, v in per_file.items()}, {"a.ts": 100, "b.ts": 33})
+
+
 class BriefScenarioTest(unittest.TestCase):
     def test_ranges_and_suffixes(self):
         self.assertEqual(scenario_ids_full("§2.16-2.17, A10, A10b, A16-A20, A19b"),
                          ["A10", "A10b", "A16", "A17", "A18", "A19", "A20", "A19b"])
+
+    def test_range_ending_in_a_suffix_keeps_the_middle(self):
+        self.assertEqual(scenario_ids_full("A9-A11b"), ["A9", "A10", "A11", "A11b"])
 
     def test_task_row(self):
         md = "| T2a Client | A1 | x |\n| T2b Sync | A10, A16-A18 | y |"

@@ -4,6 +4,7 @@
 Usage:
   python scripts/brief.py lane <issue-number> --repo owner/name
   python scripts/brief.py review <pr-number> --repo owner/name
+  python scripts/brief.py qa spec:<NNN> --repo owner/name      (default: one QA thread per spec)
   python scripts/brief.py qa <lane-issue-number> --repo owner/name
 
 A lane brief: the lane issue, then only the spec decisions, acceptance scenarios and ADR
@@ -39,15 +40,17 @@ def scenario_ids(text: str) -> list[str]:
     return list(dict.fromkeys(f"A{n}" for n in SCENARIO_REF.findall(text)))
 
 
-SCENARIO_FULL = re.compile(r"\bA(\d+)([a-z]?)(?:\s*[-–]\s*A?(\d+))?(?![\w])")
+SCENARIO_FULL = re.compile(r"\bA(\d+)([a-z]?)(?:\s*[-–]\s*A?(\d+)([a-z]?))?(?![\w])")
 
 
 def scenario_ids_full(text: str) -> list[str]:
-    """'A10, A10b, A16-A20, A19b' -> ['A10', 'A10b', 'A16', ..., 'A20', 'A19b'] (keeps letter suffixes)."""
+    """'A10, A10b, A16-A20, A9-A11b' -> A10, A10b, A16..A20, A9, A10, A11, A11b (keeps letter suffixes)."""
     ids = []
-    for num, suffix, end in SCENARIO_FULL.findall(text):
-        if end and not suffix:
-            ids += [f"A{i}" for i in range(int(num), int(end) + 1)]
+    for num, suffix, end, end_suffix in SCENARIO_FULL.findall(text):
+        if end:
+            ids += [f"A{num}{suffix}"] + [f"A{i}" for i in range(int(num) + 1, int(end) + 1)]
+            if end_suffix:
+                ids.append(f"A{end}{end_suffix}")
         else:
             ids.append(f"A{num}{suffix}")
     return list(dict.fromkeys(ids))
@@ -151,23 +154,35 @@ def review_brief(repo: str, number: str) -> str:
     ])
 
 
+def all_scenarios(spec_md: str) -> list[str]:
+    m = re.search(r"^## 3\. Acceptance scenarios\n(.*?)(?=^## |\Z)", spec_md, re.S | re.M)
+    return re.findall(r"^- \*\*(A\d+[a-z]?)\*\*", m.group(1) if m else "", re.M)
+
+
 def qa_brief(repo: str, number: str) -> str:
-    issue = gh_api(f"repos/{repo}/issues/{number}")
-    body = issue.get("body") or ""
-    spec = SPEC_REF.search(body)
-    task = re.search(r"\btask\s+(T\w+)", body)
-    if not spec:
-        return f"# QA {repo}#{number}: no spec named in the lane issue; ask the orchestrator."
-    path = find_file(repo, "specs", spec.group(1))
+    if number.startswith("spec:"):
+        spec_num, task, body = number[5:], None, ""
+    else:
+        issue = gh_api(f"repos/{repo}/issues/{number}")
+        body = issue.get("body") or ""
+        found = SPEC_REF.search(body)
+        if not found:
+            return f"# QA {repo}#{number}: no spec named in the lane issue; ask the orchestrator."
+        spec_num, task = found.group(1), re.search(r"\btask\s+(T\w+)", body)
+    path = find_file(repo, "specs", spec_num)
     md = read_file(repo, path) if path else ""
-    row = task_row(md, task.group(1)) if task else ""
-    ids = scenario_ids_full(row) or scenario_ids_full(body)  # the spec's task table wins
+    if task is None and not body:
+        ids = all_scenarios(md)
+    else:
+        row = task_row(md, task.group(1)) if task else ""
+        ids = scenario_ids_full(row) or scenario_ids_full(body)  # the spec's task table wins
     scen = [items(md, a) or f"({a} not found)" for a in ids]
     cited = section_ids("\n".join(scen))
     strategy = re.search(r"^## 3b\. Test strategy\n(.*?)(?=^## |\Z)", md, re.S | re.M)
-    tag = f"S{spec.group(1)}"
+    tag = f"S{spec_num}"
+    scope = f"spec {spec_num}, all scenarios" if not body else f"lane #{number} ({task.group(1) if task else '?'}), spec {spec_num}"
     return "\n\n".join([
-        f"# QA acceptance for {repo} lane #{number} ({task.group(1) if task else '?'}), spec {spec.group(1)}",
+        f"# QA acceptance for {repo}: {scope}",
         "Follow factory/agents/qa.md, mode acceptance. Black-box: do not open the implementation, its PR or its tests.",
         f"## Scenarios to prove (tag each test @{tag}-<id>)\n" + "\n".join(scen),
         f"## Decisions they cite, from {path}\n" + "\n".join(items(md, f"§{c}") or f"(§{c} not found)" for c in cited),
