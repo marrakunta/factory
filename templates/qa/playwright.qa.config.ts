@@ -21,7 +21,9 @@ const pendingRe = pending.length ? new RegExp(pending.map((p) => `@${p}\\b`).joi
 export default defineConfig({
   testDir: "./acceptance",
   testMatch: "**/*.qa.ts",
-  fullyParallel: false,
+  // fullyParallel lets CI split single tests across shards (qa.yml); workers: 1 keeps one test at a
+  // time per runner, so timing-sensitive scenarios never share a CPU with another test.
+  fullyParallel: true,
   workers: 1,
   forbidOnly: !!process.env.CI,
   retries: 0,

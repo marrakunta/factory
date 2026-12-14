@@ -38,8 +38,15 @@ jobs:
         working-directory: ${{ env.WORKDIR }}
         run: python3 qa/tools/test_smells.py --base origin/${{ github.base_ref }}
 
+  # Two shards on two runners, each with its own servers (factory docs/process/ci-time.md rule 8):
+  # the suite's wall clock halves while every shard still runs one test at a time. `qa-acceptance`
+  # below is the single required check that both shards passed.
   acceptance:
-    name: qa-acceptance
+    name: qa-acceptance ${{ matrix.shard }}/2
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -72,14 +79,32 @@ jobs:
         if: steps.scope.outputs.heavy == 'true'
         working-directory: ${{ env.WORKDIR }}
         # Zero tests may pass only while no scenario is live yet (everything pending or not written).
+        # One live scenario cannot be split: shard 1 runs it, shard 2 has nothing to do.
         run: |
-          if [ "$(python3 qa/tools/trace.py --live-count)" -gt 0 ]; then
+          live="$(python3 qa/tools/trace.py --live-count)"
+          if [ "$live" -gt 1 ]; then
+            npx playwright test -c qa/playwright.qa.config.ts --shard=${{ matrix.shard }}/2
+          elif [ "$live" -eq 1 ] && [ "${{ matrix.shard }}" = 2 ]; then
+            echo "one live scenario: shard 1 runs it"
+          elif [ "$live" -eq 1 ]; then
             npx playwright test -c qa/playwright.qa.config.ts
           else
             npx playwright test -c qa/playwright.qa.config.ts --pass-with-no-tests
           fi
         env:
           CI: "true"
+
+  acceptance-result:
+    name: qa-acceptance
+    needs: acceptance
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Both acceptance shards passed
+        run: |
+          echo "shards: ${{ needs.acceptance.result }}"
+          test "${{ needs.acceptance.result }}" = success
 
   mutation:
     name: qa-mutation
@@ -97,7 +122,8 @@ jobs:
           cache-dependency-path: ${{ env.NODE_DIR }}/package-lock.json
       - working-directory: ${{ env.NODE_DIR }}
         run: npm ci
-      - name: Mutation score of changed logic files (threshold in qa/mutation.json)
+      # Only the changed lines are mutated (whole files: qa-mutation-full.yml, weekly and before G4).
+      - name: Mutation score of the changed lines (threshold in qa/mutation.json)
         working-directory: ${{ env.WORKDIR }}
         run: |
           set +e

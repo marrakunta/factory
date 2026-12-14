@@ -62,9 +62,18 @@ def pending(root: Path) -> set[str]:
     return {ln.split("#")[0].strip() for ln in p.read_text().splitlines() if ln.split("#")[0].strip()}
 
 
+def parked(root: Path) -> list[str]:
+    """Pending tags whose scenario a spec change retired: the test waits for QA to rewrite or remove it."""
+    sc = scenarios(root)
+    return sorted(t for t in pending(root) if t not in sc)
+
+
 def report(root: Path, specs: list[str] | None) -> tuple[list[dict], list[str]]:
     sc, tags, pend = scenarios(root), qa_tags(root), pending(root)
-    errors = [f"{t} is tagged in {', '.join(tags[t])} but no live scenario has that id" for t in tags if t not in sc]
+    # A test whose scenario a spec change retired is not an error while it is parked in pending.txt
+    # (the lane that changed the spec parks it; QA rewrites or removes it before G4, ADR 0007 D6).
+    errors = [f"{t} is tagged in {', '.join(tags[t])} but no live scenario has that id" for t in tags
+              if t not in sc and t not in pend]
     errors += [f"qa/pending.txt names {p}, which has no QA test" for p in sorted(pend) if p not in tags]
     rows = []
     for sid, text in sc.items():
@@ -104,7 +113,10 @@ def main() -> None:
         print(f"::notice title=qa-trace::{summary}")
     for e in errors:
         print(f"ERROR {e}")
-    if errors or (a.strict and (missing or pend)):
+    left = parked(Path(a.root))
+    for t in left:
+        print(f"parked {t}: its scenario was retired by a spec change; QA rewrites or removes the test before G4")
+    if errors or (a.strict and (missing or pend or left)):
         sys.exit(1)
 
 

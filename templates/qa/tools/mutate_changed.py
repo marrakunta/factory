@@ -14,8 +14,14 @@ Python and TypeScript results are scored together against the same `break` and `
 Fails when the total is below `break` or any single file is below `file_floor`, so one weak
 file cannot hide behind strong ones. Lists changed source files that no glob covers, so the
 reviewer sees logic that escaped mutation. `Stryker disable` comments are refused by guard.py.
-Usage: python qa/tools/mutate_changed.py --base origin/main   (skips when nothing matches)
-       python qa/tools/mutate_changed.py --all                (baseline of every file)
+Scope (factory docs/process/ci-time.md, ADR 0007): on a pull request only the CHANGED LINES are mutated
+(TypeScript: Stryker line ranges; Python: mutmut on the functions and methods those lines touch), so a
+one-line fix in a 1000-line file costs seconds, not ten minutes, and old debt elsewhere in the file
+does not block the lane. Whole files are mutated on main after a merge and weekly (`--report-only`:
+the score is shown and annotated, it never turns main red).
+Usage: python qa/tools/mutate_changed.py --base origin/main                (changed lines; the PR gate)
+       python qa/tools/mutate_changed.py --base HEAD~1 --scope files --report-only   (after a merge)
+       python qa/tools/mutate_changed.py --all --report-only                 (weekly baseline of every file)
 Writes <node_dir>/reports/mutation/mutation.json (Stryker) and <python dir>/mutants/ (mutmut), prints the score.
 """
 import argparse
@@ -23,10 +29,12 @@ import fnmatch
 import json
 import os
 import subprocess
+import re
 import sys
 from pathlib import Path
 
 CONF = Path("qa/mutation.json")
+HUNK = re.compile(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@")
 
 
 def matches(path: str, globs: list[str]) -> bool:
@@ -43,6 +51,53 @@ def changed_files(base: str | None) -> list[str]:
                               check=True, capture_output=True, text=True).stdout.splitlines()
     skip = {"node_modules", ".venv", "mutants", ".stryker-tmp"}
     return [str(p) for pat in ("*.ts*", "*.py") for p in Path(".").rglob(pat) if not skip & set(p.parts)]
+
+
+Range = tuple[int, int]
+
+
+def changed_ranges(base: str, path: str) -> list[Range]:
+    """Line ranges of `path` that the PR added or changed (new-file numbering). A pure deletion keeps
+    the lines around it, since removing a guard changes what the next line does."""
+    out = subprocess.run(["git", "diff", "-U0", f"{base}...HEAD", "--", path],
+                         check=True, capture_output=True, text=True).stdout
+    return hunk_ranges(out)
+
+
+def hunk_ranges(diff: str) -> list[Range]:
+    ranges: list[Range] = []
+    for line in diff.splitlines():
+        m = HUNK.match(line)
+        if not m:
+            continue
+        start, count = int(m.group(1)), int(m.group(2) or 1)
+        ranges.append((start, start + count - 1) if count else (max(start, 1), start + 1))
+    return merge(ranges)
+
+
+def merge(ranges: list[Range], gap: int = 2) -> list[Range]:
+    out: list[Range] = []
+    for s, e in sorted(ranges):
+        if out and s <= out[-1][1] + gap + 1:
+            out[-1] = (out[-1][0], max(out[-1][1], e))
+        else:
+            out.append((s, e))
+    return out
+
+
+def py_functions(source: str, ranges: list[Range]) -> list[str]:
+    """mutmut 3 names a mutant after its top-level function (x_name) or method (xǁClassǁname).
+    Return those names for the functions and methods that the ranges touch."""
+    import ast
+    hit = lambda n: any(s <= n.end_lineno and n.lineno <= e for s, e in ranges)  # noqa: E731
+    fn = (ast.FunctionDef, ast.AsyncFunctionDef)
+    names = []
+    for node in ast.parse(source).body:
+        if isinstance(node, fn) and hit(node):
+            names.append(f"x_{node.name}")
+        elif isinstance(node, ast.ClassDef):
+            names += [f"xǁ{node.name}ǁ{m.name}" for m in node.body if isinstance(m, fn) and hit(m)]
+    return sorted(names)
 
 
 def targets(files: list[str], conf: dict) -> list[str]:
@@ -92,13 +147,16 @@ def check_mutmut_config(py: dict) -> None:
             sys.exit(f"mutation: {pydir}/{other} has a [mutmut] section: mutmut settings live only in pyproject.toml")
 
 
-def run_mutmut(files: list[str], conf: dict) -> dict[str, dict[str, int]]:
-    """Run mutmut on these Python files; return {file: status counts}."""
+def run_mutmut(files: list[str], conf: dict, funcs: dict[str, list[str]] | None = None) -> dict[str, dict[str, int]]:
+    """Run mutmut on these Python files; return {file: status counts}. With `funcs` ({file: mutmut
+    function names}), only the mutants of those functions run and count."""
     py = conf["python"]
     pydir = py["dir"]
     check_mutmut_config(py)
     mods = {f: py_module(f, pydir) for f in files}
-    cmd = ["uv", "run", "--with", f"mutmut=={py.get('mutmut', '3.10.0')}", "mutmut", "run", *[m + ".*" for m in mods.values()]]
+    keep = {f: [f"{mods[f]}.{n}__mutmut_" for n in funcs[f]] for f in files} if funcs is not None else None
+    patterns = ([p + "*" for f in files for p in keep[f]] if keep is not None else [m + ".*" for m in mods.values()])
+    cmd = ["uv", "run", "--with", f"mutmut=={py.get('mutmut', '3.10.0')}", "mutmut", "run", *patterns]
     subprocess.run(["rm", "-rf", "mutants"], cwd=pydir)
     if subprocess.run(cmd, cwd=pydir).returncode != 0:
         sys.exit("mutation: mutmut failed to run")
@@ -108,6 +166,8 @@ def run_mutmut(files: list[str], conf: dict) -> dict[str, dict[str, int]]:
         codes = json.loads(meta.read_text()).get("exit_code_by_key", {}) if meta.exists() else {}
         if not meta.exists():
             sys.exit(f"mutation: mutmut produced no result for {f} ({meta}): is it excluded by the mutmut settings?")
+        if keep is not None:
+            codes = {k: v for k, v in codes.items() if k.startswith(tuple(keep[f]))}
         out[f] = py_counts(codes)
     return out
 
@@ -149,57 +209,79 @@ def score(report: Path) -> tuple[float, dict, dict[str, float | None]]:
     return pct(counts), counts, per_file
 
 
+def run_stryker(node_dir: str, mutate: list[str], n_files: int) -> None:
+    config = os.path.relpath("qa/stryker.config.json", node_dir)
+    proc = subprocess.run(["npx", "stryker", "run", config, "--mutate", ",".join(mutate)], cwd=node_dir,
+                          capture_output=True, text=True)
+    print(proc.stdout + proc.stderr)
+    if proc.returncode != 0:
+        sys.exit("mutation: stryker failed to run")
+    m = re.search(r"Instrumented (\d+) source file", proc.stdout + proc.stderr)
+    if not m or int(m.group(1)) < n_files:  # a target the product's own config keeps away from Stryker
+        sys.exit(f"mutation: Stryker instrumented {m.group(1) if m else 'no'} of {n_files} files: excluded by the product's config?")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base")
     ap.add_argument("--all", action="store_true")
+    ap.add_argument("--scope", choices=("lines", "files"), default="lines",
+                    help="lines (default with --base): only the changed lines; files: whole changed files")
+    ap.add_argument("--report-only", action="store_true", help="print and annotate the score, never fail")
     a = ap.parse_args()
     conf = json.loads(CONF.read_text())
     changed = changed_files(None if a.all else a.base)
+    by_lines = bool(a.base) and not a.all and a.scope == "lines"
     escaped = unmatched(changed, conf)
     if escaped:
         print("mutation: changed source files no glob in qa/mutation.json covers (reviewer: logic or glue?): " + ", ".join(escaped))
     files = targets(changed, conf)
     pyfiles = py_targets(changed, conf)
+    ranges = {f: changed_ranges(a.base, f) for f in files + pyfiles} if by_lines else {}
+    funcs = ({f: py_functions(Path(f).read_text(), ranges[f]) for f in pyfiles} if by_lines else None)
+    if funcs is not None:
+        for f in [f for f in pyfiles if not funcs[f]]:
+            print(f"mutation: {f}: the changed lines are outside any function (imports, constants): nothing to mutate")
+        pyfiles = [f for f in pyfiles if funcs[f]]
     if not files and not pyfiles:
         print("mutation: no changed source files to mutate")
         return
-    print("mutation: mutating " + ", ".join(files + pyfiles))
+    what = "changed lines of" if by_lines else "whole files"
+    print(f"mutation: mutating {what} " + ", ".join(files + pyfiles))
     counts: dict[str, int] = {}
     per_file: dict[str, float | None] = {}
     if files:
         node_dir = conf.get("node_dir", ".")
         prefix = "" if node_dir == "." else node_dir.rstrip("/") + "/"
-        inside = [f[len(prefix):] for f in files if f.startswith(prefix)]
-        config = os.path.relpath("qa/stryker.config.json", node_dir)
-        cmd = ["npx", "stryker", "run", config, "--mutate", ",".join(inside)]
-        if subprocess.run(cmd, cwd=node_dir).returncode != 0:
-            sys.exit("mutation: stryker failed to run")
+        inside = [f for f in files if f.startswith(prefix)]
+        mutate = ([f"{f[len(prefix):]}:{s}-{e}" for f in inside for s, e in ranges[f]] if by_lines
+                  else [f[len(prefix):] for f in inside])
+        run_stryker(node_dir, mutate, len(inside))
         _, counts, js_files = score(Path(node_dir) / "reports/mutation/mutation.json")
-        absent = [f for f in inside if f not in js_files]
-        if absent:  # a targeted file Stryker did not report at all (excluded by the product's own config?)
-            sys.exit("mutation: Stryker reported nothing for " + ", ".join(absent) + ": excluded by the product's config?")
-        per_file = {prefix + f: p for f, p in js_files.items()}
+        per_file = {f: js_files.get(f[len(prefix):]) for f in inside}
     if pyfiles:
-        for f, c in run_mutmut(pyfiles, conf).items():
+        for f, c in run_mutmut(pyfiles, conf, funcs).items():
             per_file[f] = file_pct(c)
             for k, v in c.items():
                 counts[k] = counts.get(k, 0) + v
     total = pct(counts)
     empty = sorted(f for f, p in per_file.items() if p is None)
     for f in empty:
-        print(f"mutation: no mutants in {f}: not scored (empty, constants or types only; the reviewer checks it holds no logic)")
+        print(f"mutation: no mutants in {'the changed lines of ' if by_lines else ''}{f}: not scored "
+              "(constants, types or comments only; the reviewer checks it holds no logic)")
     per_file = {f: p for f, p in per_file.items() if p is not None}
     floor = conf.get("file_floor", 0)
     weak = {f: p for f, p in per_file.items() if p < floor}
     files_txt = ", ".join(f"{f} {p:.0f}%" for f, p in sorted(per_file.items()))
-    line = f"Mutation score (changed code): {total:.1f}% {counts}; files: {files_txt}; break below {conf['break']}% total or {floor}% per file"
+    label = "changed lines" if by_lines else "whole files"
+    line = (f"Mutation score ({label}): {total:.1f}% {counts}; files: {files_txt}; "
+            f"break below {conf['break']}% total or {floor}% per file" + (" (report only)" if a.report_only else ""))
     print(line)
     if os.environ.get("GITHUB_ACTIONS"):  # an annotation is readable over REST from a thread
         print(f"::notice title=qa-mutation::{line}")
     for f, p in weak.items():
         print(f"mutation: {f} {p:.1f}% is below the per-file floor {floor}%")
-    sys.exit(1 if total < conf["break"] or weak else 0)
+    sys.exit(0 if a.report_only else 1 if total < conf["break"] or weak else 0)
 
 
 if __name__ == "__main__":

@@ -7,8 +7,11 @@ only choose which narrow set of files a PR may touch, and the reviewer checks th
 
 Zones:
   tests    qa/acceptance/**/*.ts     written only by QA PRs (label `qa`)
-  pending  qa/pending.txt            QA PRs add or remove lines; any other PR may only delete lines
-                                     (or add comments)
+  pending  qa/pending.txt            QA PRs add or remove lines; any other PR may delete lines (or add
+                                     comments), and may add a scenario only when this PR changes that
+                                     scenario's spec (specs/NNN-*.md) and the line says why
+                                     (`S002-A12  # superseded by spec 004 §2.3`): a spec change never
+                                     waits for a QA rewrite, QA rewrites the test before G4 (ADR 0007 D6)
   tools    other qa/**, .github/workflows/qa*   only `qa-tooling` PRs, never together with tests
 Every PR, whatever its labels:
   - files under qa/acceptance/ import only @playwright/test, node:*, qa/ helpers and shared/;
@@ -80,6 +83,28 @@ def problems(files: list[str], labels: set[str], pending_only_deleted: bool) -> 
     return out
 
 
+TAG_LINE = re.compile(r"^\s*S(\d{3})-A\d+[a-z]?\s*(#.*)?$")
+
+
+def pending_additions(added: list[str], spec_files: list[str]) -> list[str]:
+    """Scenario lines a non-QA PR adds to qa/pending.txt that are not justified: the tag's spec must be
+    changed by this PR and the line must give the reason in a comment."""
+    changed_specs = {Path(f).name[:3] for f in spec_files if f.startswith("specs/") and f.endswith(".md")}
+    out = []
+    for ln in added:
+        if not ln.split("#")[0].strip():
+            continue  # comments and blank lines
+        m = TAG_LINE.match(ln)
+        if not m:
+            out.append(f"qa/pending.txt: {ln.strip()!r} is not one scenario tag like S002-A12")
+        elif m.group(1) not in changed_specs:
+            out.append(f"qa/pending.txt: {ln.split('#')[0].strip()} can be parked only by a PR that changes spec "
+                       f"{m.group(1)}; a failing QA test is a bug in the lane until QA says otherwise")
+        elif not (m.group(2) or "").lstrip("#").strip():
+            out.append(f"qa/pending.txt: {ln.strip()} needs a reason, e.g. `# superseded by spec 004 §2.3`")
+    return out
+
+
 def flip_problems(files: list[str], root: Path) -> list[str]:
     """flip_check.py works on a throwaway *.flip.qa.ts copy; one in the tree means a flip was left behind."""
     return [f"{f} is a flip_check.py copy: delete it (flips never get committed)"
@@ -114,9 +139,11 @@ def main() -> None:
     a = ap.parse_args()
     files = changed(a.base)
     labels = {x.strip() for x in a.labels.split(",") if x.strip()}
-    # Adding comment or blank lines (the file's header) is harmless; adding a scenario is not.
-    pending_ok = PENDING not in files or not [ln for _, ln in added_lines(a.base, PENDING) if ln.split("#")[0].strip()]
-    found = problems(files, labels, pending_ok) + flip_problems(files, Path(".")) + import_problems(Path(".")) + disable_problems(added_lines(a.base))
+    # Adding comment or blank lines (the file's header) is harmless. A lane may park a scenario only
+    # when it changes that scenario's spec (pending_additions); anything else is refused.
+    added_pending = [ln for _, ln in added_lines(a.base, PENDING)] if PENDING in files else []
+    parked = [] if "qa" in labels else pending_additions(added_pending, files)
+    found = problems(files, labels, True) + parked + flip_problems(files, Path(".")) + import_problems(Path(".")) + disable_problems(added_lines(a.base))
     for p in found:
         print(f"ERROR {p}")
     print(f"guard: {len(files)} changed files, labels {sorted(labels) or '-'}, {len(found)} problems")

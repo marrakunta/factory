@@ -104,7 +104,8 @@ def qa_coverage(base: str, sha: str, text: str) -> list[str]:
     for path in ("specs", "qa/acceptance", "qa/pending.txt"):
         fetch(path)
     rows, errors = qa_trace.report(root, specs)
-    return [f"{r['id']} {r['state']}" for r in rows if r["state"] != "live"] + errors
+    return ([f"{r['id']} {r['state']}" for r in rows if r["state"] != "live"] + errors
+            + [f"{t} parked (retired by a spec change; QA rewrites or removes its test)" for t in qa_trace.parked(root)])
 
 
 def has_qa(base: str, sha: str) -> bool:

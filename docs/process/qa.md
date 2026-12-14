@@ -29,15 +29,16 @@ The spec reviewer checks §3b like any section: a scenario with no level, or a r
 - Stand-ins are honest (ADR 0006 D7): a fake or mock of an external service lists the real behaviours it imitates and covers every path the client uses; a contract check runs the same assertions against the real service in Actions. A bug found only through a stand-in is checked against the stand-in first (sc-radio#15 was a stand-in gap, not a bug).
 - Real integrations assert what the user perceives (audio level, image shown), not only the API's event (SoundCloud said READY and played silence).
 - QA opens a PR labelled `qa` that adds the tests and lists their scenarios in `qa/pending.txt`, so main stays green before the code exists. Full review on Opus (`next_step.py` routes every PR that touches `qa/` there): a QA test that can pass without the feature is the very failure this process exists to stop.
-- The lane PR deletes its scenarios from `qa/pending.txt`, which switches the QA tests on in its own CI. That is the only edit an implementer may make under `qa/`.
+- The lane PR deletes its scenarios from `qa/pending.txt`, which switches the QA tests on in its own CI. The one other edit an implementer may make under `qa/`: when the lane PR itself changes a spec, it may park the scenarios that change in `qa/pending.txt` with a reason (`S002-A12  # superseded by spec 004 §2.3`; `guard.py` checks the spec is changed in the same PR). QA rewrites or removes parked tests before G4 (`next_step.py` holds G4 until none is left). ADR 0007 D6.
+- Spec changes reach QA first: when a spec PR changes or retires scenarios that have QA tests, the orchestrator messages the QA thread with the tags as the spec merges. A QA fix that unblocks a lane ships alone and at once, never batched with new tests (ADR 0007 D7).
 - A QA test that fails is a bug in the lane until shown otherwise. If the implementer believes the test misreads the spec, they say so in their PR; the orchestrator sends it to the QA thread (test wrong) or opens a spec PR (spec unclear). The implementer never edits or skips it.
 
 ## 3. Test-quality checks in CI (every PR)
 - `qa-guard` (`qa-guard.yml`, `pull_request_target`): runs `guard.py` and the workflow **from the base branch**, the PR only as data, so a PR cannot weaken the check that judges it. Zones: `qa/acceptance/` only in `qa` PRs; `qa/pending.txt` additions only in `qa` PRs (others may only delete lines); other `qa/**` and `qa*` workflows only in `qa-tooling` PRs, never together with tests. Every PR: black-box imports in `qa/acceptance/`, no added `Stryker disable` outside `qa/`. Labels are the author's claim, not proof: the reviewer checks the file list against the label.
 - `qa-trace`: `trace.py` maps each scenario to QA test titles (not comments, not skipped tests): live, pending, missing. The G4 condition is checked from factory, where no implementer can edit it: `next_step.py` treats a PR that changes `PRODUCT.md` as a spec's last lane, reads the spec and `qa/` at the PR head, and gives no review (so no merge, no G4) while any scenario of the specs it names is pending or missing.
 - `test_smells.py` on changed test files: no assertion, tautologies (`expect(true)`, `expect(x).toBe(x)`), snapshot-only, unexplained skips are errors; weak-only assertions, sleeps and over-mocking are warnings for the reviewer.
-- `qa-mutation`: Stryker (TypeScript) and mutmut (Python) mutate only the logic files the PR changed (`qa/mutation.json`) and runs the unit tests against each mutant. Fails below `break` in total (start 60%) or below `file_floor` for any one file (40%). It lists changed source files that no glob covers, so logic cannot hide outside the globs. Surviving mutants are in the report: the reviewer reads them as "this line has no real test".
-- `qa-acceptance`: the QA tests that are live.
+- `qa-mutation`: Stryker (TypeScript) and mutmut (Python) mutate only the lines the PR changed in its logic files (`qa/mutation.json`; mutmut: the touched functions) and run the unit tests against each mutant (ADR 0007). `qa-mutation-full` scores whole files weekly and before G4, report only. Fails below `break` in total (start 60%) or below `file_floor` for any one file (40%). It lists changed source files that no glob covers, so logic cannot hide outside the globs. Surviving mutants are in the report: the reviewer reads them as "this line has no real test".
+- `qa-acceptance`: the QA tests that are live, in two shards (`ci-time.md` rule 8).
 - Real integrations a sandbox cannot reach (SoundCloud) run in Actions on a schedule and on demand (`qa-real-sc`), with results as check annotations a thread reads over REST.
 
 ## 4. Exploratory session before G4
@@ -45,7 +46,7 @@ After the last lane merges, deploys and `stand-smoke` is green, the orchestrator
 
 ## Quality metrics (REPORT.md "Качество", G4 digest "Качество")
 - **Criteria coverage**: QA-owned live tests / scenarios of the spec (`trace.py`). Target 100% at G4.
-- **Mutation score** of code changed by the spec's lanes (from each lane's `qa-mutation` annotation). Target ≥ 70%.
+- **Mutation score** of lines changed by the spec's lanes (each lane's `qa-mutation` annotation), and the whole-file score from `qa-mutation-full`, dispatched once before the G4 card (`gh api -X POST repos/<owner>/<product>/actions/workflows/qa-mutation-full.yml/dispatches -f ref=main`). Target ≥ 70% for changed lines.
 - **Bugs found by QA** before G4, by severity.
 - **Escaped defects**: bugs Yuri finds at or after G4 (issues labelled `bug` + `escaped`). The number that matters most; target 0.
 
@@ -56,4 +57,4 @@ Counted in worker threads for a 3-lane spec (SC Radio spec 001: 1 spec review, 3
 | QA thread per lane, each with its own review | +3 QA, +3 reviews, +1 explore = +7 | about +75% | high |
 | **One QA thread per spec (default)** | +1 QA, +1 review, +1 explore = +3, plus fix rounds and test-vs-spec disputes | +33% to +50% (QA and explore on Sonnet) | highest: tests written before code exists |
 | QA only for `risk:medium`/`high` lanes | +0 to +3 | 0-33% | partial: low-risk lanes judged by their own tests |
-CI minutes: mutation runs only on PRs that change logic files and only on those files (the whole SC Radio logic took 5 min on 4 cores; a lane is usually 1-3 files, about 1-3 min). Opus only for reviews of `qa/` PRs and if a QA thread fails twice on one scenario.
+CI minutes: mutation runs only on PRs that change logic files and only on their changed lines (sc-radio#20: 137 mutants instead of the file's 1194, about 1 min instead of 9; ADR 0007). Opus only for reviews of `qa/` PRs and if a QA thread fails twice on one scenario.
