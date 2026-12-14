@@ -133,6 +133,18 @@ class MutationTest(unittest.TestCase):
         self.assertEqual(mutate_changed.targets(files, self.CONF), ["server/src/hub.ts"])
         self.assertEqual(mutate_changed.unmatched(files, self.CONF), ["web/src/lib/clock.ts", "web/src/ui/App.tsx"])
 
+    def test_python_targets_modules_and_status_counts(self):
+        conf = {"mutate": [], "python": {"dir": "server", "mutate": ["server/app/*.py", "server/app/providers/*.py"],
+                                        "exclude": ["server/app/main.py"]}}
+        files = ["server/app/chat.py", "server/app/main.py", "server/app/providers/fake.py", "server/tests/test_chat.py", "server/app/__init__.py"]
+        self.assertEqual(mutate_changed.py_targets(files, conf),
+                         ["server/app/__init__.py", "server/app/chat.py", "server/app/providers/fake.py"])
+        self.assertEqual(mutate_changed.unmatched(files, conf), [])
+        self.assertEqual(mutate_changed.py_module("server/app/providers/fake.py", "server"), "app.providers.fake")
+        self.assertEqual(mutate_changed.py_module("server/app/__init__.py", "server"), "app")
+        counts = mutate_changed.py_counts({"a": 1, "b": 1, "c": 0, "d": None, "e": 36})
+        self.assertEqual(counts, {"Killed": 2, "Survived": 1, "NoCoverage": 1, "Timeout": 1})
+
     def test_per_file_scores(self):
         d = Path(tempfile.mkdtemp()) / "m.json"
         d.write_text('{"files": {"a.ts": {"mutants": [{"status": "Killed"}, {"status": "Killed"}]},'

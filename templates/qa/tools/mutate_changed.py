@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mutation testing on the source files a PR changes (Stryker), with a break threshold.
+"""Mutation testing on the source files a PR changes (Stryker for TypeScript, mutmut for Python), with a break threshold.
 
 Mutation testing changes the code on purpose (flips a condition, drops a call, swaps + for -)
 and re-runs the unit tests. A test suite that stays green on a broken program does not test
@@ -8,12 +8,15 @@ that line. The score is killed / (killed + survived + no coverage) on the mutate
 Reads qa/mutation.json: {"mutate": [globs], "exclude": [globs], "break": 60, "file_floor": 40,
 "node_dir": "."}. Globs are relative to the repo root; `node_dir` is the folder that holds
 package.json and node_modules when the JS part is not at the root (a monorepo, e.g. "app").
+Python: add "python": {"dir": "server", "mutate": [globs], "exclude": [globs], "mutmut": "3.10.0"} (globs
+relative to the repo root, `dir` holds pyproject.toml with a [tool.mutmut] section and the tests; run with uv).
+Python and TypeScript results are scored together against the same `break` and `file_floor`.
 Fails when the total is below `break` or any single file is below `file_floor`, so one weak
 file cannot hide behind strong ones. Lists changed source files that no glob covers, so the
 reviewer sees logic that escaped mutation. `Stryker disable` comments are refused by guard.py.
 Usage: python qa/tools/mutate_changed.py --base origin/main   (skips when nothing matches)
        python qa/tools/mutate_changed.py --all                (baseline of every file)
-Writes <node_dir>/reports/mutation/mutation.json and prints the score.
+Writes <node_dir>/reports/mutation/mutation.json (Stryker) and <python dir>/mutants/ (mutmut), prints the score.
 """
 import argparse
 import fnmatch
@@ -30,26 +33,69 @@ def matches(path: str, globs: list[str]) -> bool:
     return any(fnmatch.fnmatch(path, g) for g in globs)
 
 
-SOURCE = (".ts", ".tsx", ".js", ".mjs")
-NOT_LOGIC = ("qa/", "e2e/", "stand/", ".github/")
+SOURCE = (".ts", ".tsx", ".js", ".mjs", ".py")
+NOT_LOGIC = ("qa/", "e2e/", "stand/", ".github/", "tests/")
 
 
 def changed_files(base: str | None) -> list[str]:
     if base:
         return subprocess.run(["git", "diff", "--name-only", "--diff-filter=AMR", f"{base}...HEAD"],
                               check=True, capture_output=True, text=True).stdout.splitlines()
-    return [str(p) for p in Path(".").rglob("*.ts*") if "node_modules" not in p.parts and ".venv" not in p.parts]
+    skip = {"node_modules", ".venv", "mutants", ".stryker-tmp"}
+    return [str(p) for pat in ("*.ts*", "*.py") for p in Path(".").rglob(pat) if not skip & set(p.parts)]
 
 
 def targets(files: list[str], conf: dict) -> list[str]:
-    return sorted(f for f in files if matches(f, conf["mutate"]) and not matches(f, conf.get("exclude", [])))
+    return sorted(f for f in files if matches(f, conf.get("mutate", [])) and not matches(f, conf.get("exclude", [])))
+
+
+def py_targets(files: list[str], conf: dict) -> list[str]:
+    py = conf.get("python")
+    if not py:
+        return []
+    return sorted(f for f in files if f.endswith(".py") and matches(f, py["mutate"]) and not matches(f, py.get("exclude", [])))
+
+
+def py_module(path: str, pydir: str) -> str:
+    """server/app/providers/fake.py -> app.providers.fake (mutmut's module name); __init__ -> its package."""
+    rel = path[len(pydir.rstrip("/")) + 1:].removesuffix(".py")
+    return rel.removesuffix("/__init__").replace("/", ".")
+
+
+def py_counts(codes: dict) -> dict[str, int]:
+    """mutmut exit codes: 0 tests passed (survived), None never checked, 33 no tests, 36/152 timeout, others killed."""
+    out: dict[str, int] = {}
+    for code in codes.values():
+        status = "Survived" if code == 0 else "NoCoverage" if code in (None, 33) else "Timeout" if code in (36, 152) else "Killed"
+        out[status] = out.get(status, 0) + 1
+    return out
+
+
+def run_mutmut(files: list[str], conf: dict) -> dict[str, dict[str, int]]:
+    """Run mutmut on these Python files; return {file: status counts}."""
+    py = conf["python"]
+    pydir = py["dir"]
+    mods = {f: py_module(f, pydir) for f in files}
+    cmd = ["uv", "run", "--with", f"mutmut=={py.get('mutmut', '3.10.0')}", "mutmut", "run", *[m + "*" for m in mods.values()]]
+    subprocess.run(["rm", "-rf", "mutants"], cwd=pydir)
+    if subprocess.run(cmd, cwd=pydir).returncode != 0:
+        sys.exit("mutation: mutmut failed to run")
+    out = {}
+    for f in files:
+        meta = Path(pydir) / "mutants" / (f[len(pydir.rstrip("/")) + 1:] + ".meta")
+        codes = json.loads(meta.read_text()).get("exit_code_by_key", {}) if meta.exists() else {}
+        out[f] = py_counts(codes)
+    return out
 
 
 def unmatched(files: list[str], conf: dict) -> list[str]:
     """Changed non-test source files that neither a mutate glob nor an exclude glob names."""
     return sorted(f for f in files if f.endswith(SOURCE) and not f.startswith(NOT_LOGIC)
                   and ".test." not in f and ".config." not in f
-                  and not matches(f, conf["mutate"]) and not matches(f, conf.get("exclude", [])))
+                  and "/tests/" not in "/" + f and not Path(f).name.startswith(("test_", "conftest"))
+                  and not matches(f, conf.get("mutate", [])) and not matches(f, conf.get("exclude", []))
+                  and not matches(f, conf.get("python", {}).get("mutate", []))
+                  and not matches(f, conf.get("python", {}).get("exclude", [])))
 
 
 def pct(counts: dict) -> float:
@@ -83,19 +129,29 @@ def main() -> None:
     if escaped:
         print("mutation: changed source files no glob in qa/mutation.json covers (reviewer: logic or glue?): " + ", ".join(escaped))
     files = targets(changed, conf)
-    if not files:
+    pyfiles = py_targets(changed, conf)
+    if not files and not pyfiles:
         print("mutation: no changed source files to mutate")
         return
-    print("mutation: mutating " + ", ".join(files))
-    node_dir = conf.get("node_dir", ".")
-    prefix = "" if node_dir == "." else node_dir.rstrip("/") + "/"
-    inside = [f[len(prefix):] for f in files if f.startswith(prefix)]
-    config = os.path.relpath("qa/stryker.config.json", node_dir)
-    cmd = ["npx", "stryker", "run", config, "--mutate", ",".join(inside)]
-    if subprocess.run(cmd, cwd=node_dir).returncode != 0:
-        sys.exit("mutation: stryker failed to run")
-    total, counts, per_file = score(Path(node_dir) / "reports/mutation/mutation.json")
-    per_file = {prefix + f: p for f, p in per_file.items()}
+    print("mutation: mutating " + ", ".join(files + pyfiles))
+    counts: dict[str, int] = {}
+    per_file: dict[str, float] = {}
+    if files:
+        node_dir = conf.get("node_dir", ".")
+        prefix = "" if node_dir == "." else node_dir.rstrip("/") + "/"
+        inside = [f[len(prefix):] for f in files if f.startswith(prefix)]
+        config = os.path.relpath("qa/stryker.config.json", node_dir)
+        cmd = ["npx", "stryker", "run", config, "--mutate", ",".join(inside)]
+        if subprocess.run(cmd, cwd=node_dir).returncode != 0:
+            sys.exit("mutation: stryker failed to run")
+        _, counts, js_files = score(Path(node_dir) / "reports/mutation/mutation.json")
+        per_file = {prefix + f: p for f, p in js_files.items()}
+    if pyfiles:
+        for f, c in run_mutmut(pyfiles, conf).items():
+            per_file[f] = pct(c)
+            for k, v in c.items():
+                counts[k] = counts.get(k, 0) + v
+    total = pct(counts)
     floor = conf.get("file_floor", 0)
     weak = {f: p for f, p in per_file.items() if p < floor}
     files_txt = ", ".join(f"{f} {p:.0f}%" for f, p in sorted(per_file.items()))
