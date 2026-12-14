@@ -1,0 +1,6 @@
+{
+  "_doc": "Logic files that unit tests must guard. UI components (.tsx) are proven by e2e, not mutated. Raise 'break' as the baseline improves; never lower it without a factory PR.",
+  "mutate": ["server/src/*.ts", "web/src/sync/*.ts", "web/src/player/*.ts", "shared/*.ts"],
+  "exclude": ["*.test.ts", "server/src/main.ts", "web/src/sync/browser.ts", "web/src/player/SoundCloudPlayer.ts"],
+  "break": 60
+}

@@ -17,6 +17,9 @@ You implement exactly one lane. This file and your brief are all the process you
 - Cite the decisions you implement in code comments: `// spec NNN §x.y`.
 - No secrets in code, logs or prompts. Never read or edit `.env*` files.
 
+## QA is not yours
+A separate QA thread writes acceptance tests for your scenarios from the spec, in `qa/acceptance/` (tagged `@S<spec>-<A id>`). You never edit, skip or weaken anything under `qa/`; CI (`qa-guard`) fails the PR if you do. Your one edit there: delete your lane's scenario lines from `qa/pending.txt`, which switches those tests on. A failing QA test is your bug until shown otherwise; if you believe it misreads the spec, say so in the PR and tell the orchestrator. Your own unit tests must survive mutation testing (`qa-mutation`: changed logic files, threshold in `qa/mutation.json`): assert exact outcomes, not just "was called" or "is defined".
+
 ## Verify, then open the PR
 1. `make verify` is green; every acceptance scenario in the brief has a test, or for UI flows a Playwright e2e plus screenshots; you clicked through anything user-visible.
 2. Open the PR with `.github/pull_request_template.md` filled in completely (risk and door type included), label it with exactly one `risk:` label, link the issue.

@@ -7,4 +7,5 @@ Read before rewriting a product's `REPORT.md`. Rewrite it, do not append forever
 4. **Decided without Yuri**.
 5. **Friction** - top 3 friction issues and the proposed fix.
 6. **Interventions outside gates** - a running count: the factory's health metric.
-7. **Стоимость** - one line per lane of the current spec, from `python scripts/lane_cost.py <pr> --repo <owner>/<product>`: threads (implementer plus one per review round), review rounds, CI runs. Then one total line for the spec. This is how we see whether the budget rules work.
+7. **Качество** - per spec: criteria coverage (`qa/tools/trace.py --spec NNN`: QA-owned live tests / scenarios), mutation score of the spec's changed code (each lane's `qa-mutation` annotation), bugs found by QA before G4 by severity, escaped defects (issues labelled `escaped`: found by Yuri at or after G4). `docs/process/qa.md`.
+8. **Стоимость** - one line per lane of the current spec, from `python scripts/lane_cost.py <pr> --repo <owner>/<product>`: threads (implementer plus one per review round), review rounds, CI runs. Then one total line for the spec. This is how we see whether the budget rules work.

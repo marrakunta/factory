@@ -14,6 +14,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from brief import scenario_ids_full
 from next_step import gh_list
 
 
@@ -43,7 +44,8 @@ def parse_tasks(markdown: str) -> list[dict]:
 
 def issue_body(spec: str, task: dict, last: bool, dep_issues: dict[str, int]) -> str:
     decisions = ", ".join(re.findall(r"§[\d.\-–§]+\d", task["covers"])) or "-"
-    scenarios = ", ".join(re.findall(r"\bA\d+\b", task["covers"])) or "-"
+    # Keep ranges and letter suffixes (A16-A20, A10b): \bA\d+\b dropped A17-A19 and A10b (T2b, 2026-12-14).
+    scenarios = ", ".join(scenario_ids_full(task["covers"])) or "-"
     deps = ", ".join(f"#{dep_issues[d]}" if d in dep_issues else d for d in task["deps"]) or "-"
     return "\n".join([
         f"- Spec: {spec}, task {task['id']}",

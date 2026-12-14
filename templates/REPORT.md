@@ -20,5 +20,11 @@ _Updated by the orchestrator. Yuri reads only this file._
 ## Interventions outside gates
 - 0
 
+## Качество
+- Сценарии с независимыми тестами QA: -
+- Мутационный счёт изменённого кода: -
+- Баги, найденные QA до приёмки: -
+- Баги, найденные тобой (escaped): 0
+
 ## Стоимость
 - None yet.
