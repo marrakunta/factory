@@ -2,7 +2,10 @@
 """Print the single next action for a PR. The orchestrator runs this on every tick
 and does exactly what it says, instead of remembering the process.
 
-Usage: python scripts/next_step.py <pr-number> [--repo owner/name]
+Usage: python scripts/next_step.py <pr-number> [--repo owner/name] [--wait [seconds]]
+
+--wait keeps polling inside the script while the answer is WAIT (CI running), up to
+540 seconds by default, so the model spends one call instead of one tick per poll.
 
 Output starts with one keyword:
   ACTION       do this now, then run the script again
@@ -16,11 +19,15 @@ Gate G3 approval: Yuri says yes in chat; the orchestrator then posts a PR commen
 starting with "G3 approved by Yuri in chat" that links to his answer.
 """
 import json
+import re
 import subprocess
 import sys
 import time
 
 MAX_REVIEW_ROUNDS = 4
+LIGHT_REVIEW_MAX_LINES = 400  # risk:low PRs at or under this many changed lines get a light review
+WAIT_POLL_SECONDS = 30
+LANE_FORM_HEADINGS = ["## Intent", "## Spec coverage", "## Risk and door", "## Verification"]
 
 
 def gh_api(path: str) -> object:
@@ -62,11 +69,11 @@ def gh_pr(number: str, repo: str | None = None) -> dict:
     for st in gh_api(f"{base}/commits/{sha}/status?per_page=100").get("statuses", []):
         checks.append({"context": st.get("context"), "state": st.get("state")})
 
-    commits = [{"committedDate": c["commit"]["committer"]["date"]}
+    commits = [{"committedDate": c["commit"]["committer"]["date"], "sha": c["sha"]}
                for c in gh_list(f"{base}/pulls/{number}/commits")]
     comments = [{"body": c.get("body"), "createdAt": c.get("created_at")}
                 for c in gh_list(f"{base}/issues/{number}/comments")]
-    reviews = [{"body": r.get("body"), "submittedAt": r.get("submitted_at")}
+    reviews = [{"body": r.get("body"), "submittedAt": r.get("submitted_at"), "commit": r.get("commit_id")}
                for r in gh_list(f"{base}/pulls/{number}/reviews")]
 
     if pr.get("merged_at"):
@@ -84,6 +91,10 @@ def gh_pr(number: str, repo: str | None = None) -> dict:
         "reviews": reviews,
         "commits": commits,
         "headRefName": pr["head"]["ref"],
+        "headSha": sha,
+        "title": pr.get("title") or "",
+        "body": pr.get("body") or "",
+        "changedLines": (pr.get("additions") or 0) + (pr.get("deletions") or 0),
         "repo": base.removeprefix("repos/"),
     }
 
@@ -146,6 +157,58 @@ def yuri_said_merge(pr: dict, after: str) -> bool:
     return False
 
 
+def is_spec_pr(pr: dict) -> bool:
+    return pr.get("title", "").startswith("Spec ")
+
+
+def is_lane_pr(pr: dict) -> bool:
+    return pr.get("title", "").startswith("Lane ") or "## Spec coverage" in (pr.get("body") or "")
+
+
+def form_gaps(pr: dict) -> list[str]:
+    """What is missing from a lane PR's template. Checked by script so reviewers do not spend a round on it."""
+    body = pr.get("body") or ""
+    gaps = [h for h in LANE_FORM_HEADINGS if h not in body]
+    m = re.search(r"^- Risk:\s*(\S+)\s*$", body, re.MULTILINE)
+    if not m or m.group(1) not in {"low", "medium", "high"}:
+        gaps.append("'- Risk: low|medium|high' line with exactly one value")
+    elif m.group(1) != risk_of(pr):
+        gaps.append(f"risk line says {m.group(1)} but the label says risk:{risk_of(pr)}")
+    m = re.search(r"^- Door:\s*(\S+)\s*$", body, re.MULTILINE)
+    if not m or m.group(1) not in {"two-way", "one-way"}:
+        gaps.append("'- Door: two-way|one-way' line with exactly one value")
+    if not re.search(r"(Closes|Fixes|Resolves) #\d+", body):
+        gaps.append("'Closes #N' link to the lane issue")
+    return gaps
+
+
+def last_reviewed_sha(pr: dict) -> str | None:
+    """The commit the latest review looked at: a review's commit id, or 'Reviewed at <sha>' in its text."""
+    best = ("", None)
+    for item in (pr.get("comments") or []) + (pr.get("reviews") or []):
+        body = item.get("body") or ""
+        if "Verdict:" not in body:
+            continue
+        ts = item.get("createdAt") or item.get("submittedAt") or ""
+        m = re.search(r"(?:Reviewed at|at) `?([0-9a-f]{7,40})`?", body)
+        sha = item.get("commit") or (m.group(1) if m else None)
+        if ts >= best[0]:
+            best = (ts, sha)
+    return best[1]
+
+
+def review_plan(pr: dict, earlier_verdicts: int) -> tuple[str, str]:
+    """(mode, model) for the next review round. See fleet.md, 'Review by risk'."""
+    risk = risk_of(pr)
+    model = "opus" if is_spec_pr(pr) or risk == "high" else "sonnet"
+    if earlier_verdicts:
+        sha = last_reviewed_sha(pr)
+        return (f"delta ({sha}..{pr.get('headSha', 'HEAD')[:12]})" if sha else "delta (since the last review)"), model
+    if risk == "low" and not is_spec_pr(pr) and pr.get("changedLines", 0) <= LIGHT_REVIEW_MAX_LINES:
+        return "light", model
+    return "full", model
+
+
 def decide(pr: dict) -> str:
     n = pr["number"]
     state = pr.get("state")
@@ -181,7 +244,15 @@ def decide(pr: dict) -> str:
 
     current = [v for ts, v in all_verdicts if ts > head_time]
     if not current:
-        return f"ACTION: start a fresh reviewer thread for PR #{n} (review skill). No verdict on the latest commit yet."
+        if is_lane_pr(pr):
+            gaps = form_gaps(pr)
+            if gaps:
+                return (f"ACTION: send to the thread that opened PR #{n}: complete the PR form before review: "
+                        + "; ".join(gaps) + ".")
+        mode, model = review_plan(pr, len(all_verdicts))
+        return (f"ACTION: start a fresh reviewer thread for PR #{n} on {model}, review mode {mode}. "
+                f"Brief: Follow factory/agents/reviewer.md. Your brief: "
+                f"python factory/scripts/brief.py review {n} --repo {pr['repo']}")
     if current[-1] == "CHANGES":
         return (f"ACTION: send to the thread that opened the PR (the lane's implementer thread for a lane): fix the P1 findings (and cheap P2) "
                 f"from the latest review on PR #{n}. Turn P3 into friction issues.")
@@ -192,8 +263,9 @@ def decide(pr: dict) -> str:
                 "Ask Yuri with a decision card in chat. Only after his own yes, comment "
                 "'G3 approved by Yuri in chat: <link>' on the PR and run this again.")
 
-    return (f"ACTION: gh api -X PUT repos/{pr['repo']}/pulls/{n}/merge -f merge_method=squash "
-            f"&& gh api -X DELETE repos/{pr['repo']}/git/refs/heads/{pr['headRefName']}")
+    return (f"ACTION: gh api -X PUT repos/{pr['repo']}/pulls/{n}/merge -f merge_method=squash\n"
+            f"Then, optional (some sessions may not delete branches; skip on 403): "
+            f"gh api -X DELETE repos/{pr['repo']}/git/refs/heads/{pr['headRefName']}")
 
 
 def main() -> None:
@@ -206,10 +278,24 @@ def main() -> None:
             sys.exit(2)
         repo = args[i + 1]
         del args[i:i + 2]
+    wait = 0
+    if "--wait" in args:
+        i = args.index("--wait")
+        wait = 540
+        if i + 1 < len(args) and args[i + 1].isdigit():
+            wait = int(args[i + 1])
+            del args[i + 1]
+        del args[i]
     if len(args) != 1:
         print(__doc__)
         sys.exit(2)
-    print(decide(gh_pr(args[0], repo)))
+    deadline = time.monotonic() + wait
+    while True:
+        answer = decide(gh_pr(args[0], repo))
+        if not answer.startswith("WAIT") or time.monotonic() + WAIT_POLL_SECONDS > deadline:
+            print(answer)
+            return
+        time.sleep(WAIT_POLL_SECONDS)
 
 
 if __name__ == "__main__":

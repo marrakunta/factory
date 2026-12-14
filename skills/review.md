@@ -5,7 +5,12 @@ description: Review a PR (code or spec) against the specs and ADRs as an indepen
 
 # Review: does it do what the spec says?
 
-You did not write this change. Judge it only against the written intent.
+You did not write this change. Judge it only against the written intent. The brief (`scripts/brief.py review`) gives the mode.
+
+## Modes
+- **full** (spec PRs, `risk:medium`, `risk:high`, large `risk:low`): all of "For a code PR" or "For a spec PR" below, reading whatever code you need.
+- **light** (small `risk:low`): read the diff and the decisions it cites, nothing else. Do steps 2, 3 and 5 below on the diff only.
+- **delta** (a fix round after `CHANGES`): read the previous review's findings and the diff since that review's commit (`git diff <sha>..HEAD`; the brief prints the range). Check each finding is fixed and the delta adds no new problem. Do not re-review the rest.
 
 ## For a code PR
 1. Read the PR description, the spec sections and ADRs it cites, and the diff.
@@ -15,10 +20,10 @@ You did not write this change. Judge it only against the written intent.
 5. Security basics: no secrets, no reading `.env*`, no user text sent anywhere it should not go.
 
 ## For a spec PR
-Contradictions with accepted ADRs or other specs; a changed or removed decision that was deleted or renumbered instead of marked `superseded by` / `deprecated`; decisions that cannot be tested, missing failure or empty states, tasks too large for one PR.
+Contradictions with accepted ADRs or other specs; a changed or removed decision that was deleted or renumbered instead of marked `superseded by` / `deprecated`; decisions that cannot be tested, missing failure or empty states; tasks too large for one PR, or tasks that touch the same files and should be one lane.
 
 ## Output
 Post one PR review comment:
-- Verdict: `APPROVE` or `CHANGES`.
+- First line: `Verdict: APPROVE` or `Verdict: CHANGES`, then `Reviewed at <sha>`.
 - Findings, each tagged **P1** (breaks a spec decision, security, data loss: must fix), **P2** (should fix, cheap), **P3** (nice to have: becomes a friction issue). Cite the spec decision or file and line.
 - No praise, no summary of the diff.
