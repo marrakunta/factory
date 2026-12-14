@@ -8,6 +8,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import brief  # noqa: E402
 import check_fleet  # noqa: E402
+import door_check  # noqa: E402
 import next_step  # noqa: E402
 import open_lanes  # noqa: E402
 
@@ -88,6 +89,45 @@ class NextStep(unittest.TestCase):
     def test_spec_pr_skips_form_check_and_uses_opus(self):
         out = next_step.decide(pr(title="Spec 002: peek", body=""))
         self.assertIn("on opus, review mode full", out)
+
+
+    def test_spec_pr_with_unmarked_door_goes_back_before_review(self):
+        out = next_step.decide(pr(title="Spec 005: x", doorProblems=["specs/005-x.md: §2.1 touches data model"]))
+        self.assertTrue(out.startswith("ACTION: send to the thread that opened PR #5: mark one-way doors"))
+
+
+SPEC = """# Spec 005: x
+- Door: {door}
+
+## 2. Decisions and behaviours
+- **§2.1** Adds a column `artist` to the stations table{mark}.
+- **§2.2** The button is blue.
+- **§2.3** Expired stations are deleted after 24 h. superseded by spec 006 §2.1
+"""
+
+
+class DoorCheck(unittest.TestCase):
+    def test_unmarked_data_model_change_is_flagged(self):
+        out = door_check.problems(SPEC.format(door="two-way", mark=""))
+        self.assertEqual(len(out), 1)
+        self.assertIn("§2.1 touches data model", out[0])
+
+    def test_marked_in_decision_needs_header(self):
+        out = door_check.problems(SPEC.format(door="two-way", mark=" (one-way door)"))
+        self.assertIn("header says Door: two-way", out[0])
+        self.assertEqual(door_check.problems(SPEC.format(door="one-way (§2.1)", mark=" (one-way door)")), [])
+
+    def test_header_list_counts_as_mark(self):
+        self.assertEqual(door_check.problems(SPEC.format(door="one-way for §2.1 (new column)", mark="")), [])
+
+    def test_two_way_override_and_missing_header(self):
+        self.assertEqual(door_check.problems(SPEC.format(door="two-way", mark=" (two-way: empty table, no users)")), [])
+        self.assertIn("no '- Door:", door_check.problems("- **§2.1** The button is blue.")[0])
+
+    def test_only_changed_decisions(self):
+        patch = "@@\n+- **§2.2** The button is blue.\n"
+        self.assertEqual(door_check.changed_decisions(patch), {"2.2"})
+        self.assertEqual(door_check.problems(SPEC.format(door="two-way", mark=""), {"2.2"}), [])
 
 
 class Brief(unittest.TestCase):

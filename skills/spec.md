@@ -12,7 +12,8 @@ There is no separate plan document. The spec says what to build, why, how we wil
 3. **Numbered decisions** (`§1.1`, `§1.2`, ...): one behaviour or technical choice each. Every decision must be checkable by a test or a demo step. Code will cite them (`// spec 003 §1.2`), so numbers never change. Nothing is deleted: a replaced decision is marked `superseded by spec NNN §x.y` (the new one says `supersedes ...`), a dropped one `deprecated`. A changed behaviour is a spec PR before any code PR.
 4. **Acceptance scenarios** in EARS form: `WHEN <trigger> THEN the system SHALL <outcome>`. At least one per user-visible decision, including failure and empty states.
 5. **Primitives touched**: which existing ones are reused or extended, which are new and why.
-6. **Tasks**: one lane each (about one PR). Split by files, not by size: tasks that would touch the same files are one task, because parallel lanes on the same files cost a merge and a second review. Small enough for one lane, with ids `T1`, `T2`, dependencies and the decisions each covers. Mark each task's expected risk (low, medium, high). The last task also updates `PRODUCT.md`.
-7. Add one Mermaid diagram of the parts the feature touches.
-8. Write in plain technical English: short sentences, one idea each, no filler.
-9. Open a PR titled `Spec NNN: <name>`; the orchestrator runs a spec review, then merges it (G2 only for one-way doors).
+6. **Doors.** Go through the door checklist in the template header. Mark each one-way decision `(one-way door)` and list it in the `Door:` line; then run `python factory/scripts/door_check.py specs/NNN-name.md` until it is clean. Unmarked one-way doors cost a whole spec review round.
+7. **Tasks**: one lane each (about one PR). Split by files, not by size: tasks that would touch the same files are one task, because parallel lanes on the same files cost a merge and a second review. Small enough for one lane, with ids `T1`, `T2`, dependencies and the decisions each covers. Mark each task's expected risk (low, medium, high). The last task also updates `PRODUCT.md`.
+8. Add one Mermaid diagram of the parts the feature touches.
+9. Write in plain technical English: short sentences, one idea each, no filler.
+10. Open a PR titled `Spec NNN: <name>`; the orchestrator runs a spec review, then merges it (G2 only for one-way doors).

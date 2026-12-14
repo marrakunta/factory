@@ -3,6 +3,16 @@
 - Status: Draft | Approved | Done | Superseded by spec NNN
 - Implements: ADR XXXX, ADR YYYY
 - Owner: Yuri
+- Door: two-way | one-way (§2.x, §2.y)
+
+<!-- Door checklist. A decision is a one-way door if it touches any of these; write `(one-way door)` in it
+and list it in the Door line above, or `(two-way: <why>)` when it is safe to undo:
+- data model: new or changed tables, columns, fields, migrations, where data is stored
+- deleting data: anything that removes or expires stored data
+- auth and secrets: logins, tokens, passwords, API keys, permissions
+- money: prices, payments, billing
+- external contracts: public APIs, webhooks, links or formats other people or services rely on
+`python factory/scripts/door_check.py specs/NNN-name.md` checks this; next_step.py runs it on spec PRs. -->
 
 ## 1. What and why
 Two or three sentences in plain language: what the user can do after this spec, and why it matters.
