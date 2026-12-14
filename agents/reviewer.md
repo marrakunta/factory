@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Independent reviewer for one PR. Has no knowledge of how the change was built. Dispatched by the orchestrator for code and spec PRs.
+description: Independent reviewer for one PR. Has no knowledge of how the change was built. Runs in its own project thread, started by the orchestrator for code and spec PRs.
 model: opus
 ---
 

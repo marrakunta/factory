@@ -15,7 +15,7 @@ cp "$t/primitives.yaml"  "$dest/docs/primitives.yaml"
 cp "$t/github/pull_request_template.md" "$dest/.github/"
 cp "$t/github/ISSUE_TEMPLATE/"*.md "$dest/.github/ISSUE_TEMPLATE/"
 cp "$here/.gitignore" "$dest/.gitignore"
-for f in CLAUDE.md REPORT.md; do
+for f in CLAUDE.md PRODUCT.md REPORT.md; do
   sed -e "s/{{NAME}}/$name/g" -e "s/{{ONE_LINE_DESCRIPTION}}/$desc/g" "$t/$f" > "$dest/$f"
 done
 echo "created $name in $dest; add it to projects.yaml"

@@ -1,6 +1,6 @@
 # Spec NNN: Name
 
-- Status: Draft | Approved | Done
+- Status: Draft | Approved | Done | Superseded by spec NNN
 - Implements: ADR XXXX, ADR YYYY
 - Owner: Yuri
 
@@ -8,7 +8,7 @@
 Two or three sentences in plain language: what the user can do after this spec, and why it matters.
 
 ## 2. Decisions and behaviours
-Numbered, one behaviour or technical choice each. Numbers never change; removed items are marked `deprecated by §x.y`.
+Numbered, one behaviour or technical choice each. Numbers never change and nothing is deleted: replaced items are marked `superseded by spec NNN §x.y`, dropped ones `deprecated`.
 
 - **§2.1** ...
 - **§2.2** ...
