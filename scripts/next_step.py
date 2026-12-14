@@ -104,6 +104,15 @@ def qa_coverage(base: str, sha: str, text: str) -> list[str]:
     return [f"{r['id']} {r['state']}" for r in rows if r["state"] != "live"] + errors
 
 
+def has_qa(base: str, sha: str) -> bool:
+    """The product's base branch already has the QA tooling, so its guard checks must report."""
+    try:
+        gh_api(f"{base}/contents/qa/pending.txt?ref={sha}")
+        return True
+    except subprocess.CalledProcessError:
+        return False
+
+
 def gh_pr(number: str, repo: str | None = None) -> dict:
     """Fetch a PR over REST and return it in the shape decide() expects."""
     base = f"repos/{repo}" if repo else "repos/{owner}/{repo}"  # gh fills these from the git remote
@@ -154,6 +163,7 @@ def gh_pr(number: str, repo: str | None = None) -> dict:
         "repo": base.removeprefix("repos/"),
         "doorProblems": door_problems,
         "touchesQa": touches_qa(files),
+        "requiredChecks": list(QA_REQUIRED) if has_qa(base, pr["base"]["sha"]) else [],
         "qaCoverage": qa_coverage(base, sha, pr.get("title", "") + "\n" + (pr.get("body") or ""))
                       if any(f["filename"] == "PRODUCT.md" for f in files) and not pr.get("merged_at") else [],
     }
@@ -183,8 +193,15 @@ def risk_of(pr: dict) -> str | None:
     return None
 
 
+QA_REQUIRED = ("qa-guard", "qa-trace", "qa-acceptance")
+
+
 def checks_state(pr: dict) -> tuple[str, list[str]]:
-    """Return ('none'|'pending'|'failed'|'passed', failing check names)."""
+    """Return ('none'|'pending'|'missing'|'failed'|'passed', check names).
+
+    'missing': a check in pr["requiredChecks"] never reported (no branch protection on a private
+    free repo, so a guard that silently did not run would otherwise look green).
+    """
     checks = pr.get("statusCheckRollup") or []
     if not checks:
         return "none", []
@@ -201,6 +218,10 @@ def checks_state(pr: dict) -> tuple[str, list[str]]:
         return "failed", failing
     if pending:
         return "pending", []
+    reported = {c.get("name") or c.get("context") for c in checks}
+    absent = [n for n in pr.get("requiredChecks") or [] if n not in reported]
+    if absent:
+        return "missing", absent
     return "passed", []
 
 
@@ -330,6 +351,9 @@ def decide(pr: dict) -> str:
         return f"WAIT: no CI checks reported on PR #{n} yet. If this persists, check the workflow exists and runs on pull_request."
     if ci == "pending":
         return f"WAIT: CI running on PR #{n}. Run again in 2-5 minutes."
+    if ci == "missing":
+        return (f"WAIT: required check(s) never reported on PR #{n}: {', '.join(failing)}. Run again in 2-5 minutes; "
+                "if they stay absent the workflow did not run (check Actions): do not merge.")
     if ci == "failed":
         return f"ACTION: send to the thread that opened the PR (the lane's implementer thread for a lane): fix failing checks on PR #{n}: {', '.join(failing)}."
 
