@@ -103,12 +103,13 @@ def spec_scenarios(text: str) -> dict[str, str]:
 def changed_scenarios(base: str, spec_files: list[str], root: Path = Path(".")) -> set[str]:
     """'S002-A12' for every scenario this PR removes, retires or rewords (base vs head of each spec)."""
     out = set()
+    fork = git("merge-base", base, "HEAD").strip()  # the PR's own change, not what main did since
     for f in spec_files:
         name = Path(f).name
         if not (f.startswith("specs/") and re.match(r"\d{3}-.*\.md$", name)):
             continue
         try:
-            before = spec_scenarios(git("show", f"{base}:{f}"))
+            before = spec_scenarios(git("show", f"{fork}:{f}"))
         except subprocess.CalledProcessError:
             before = {}  # a new spec: nothing of it can have a QA test to park
         head = root / f

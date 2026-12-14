@@ -115,9 +115,11 @@ def full_mutation_missing(base: str) -> list[str]:
     """ADR 0007 D2: whole-file mutation runs once before G4 (report only). No completed run of
     qa-mutation-full on main in the last 48 h is a G4 blocker that one dispatch clears."""
     try:
-        runs = gh_api(f"{base}/actions/workflows/qa-mutation-full.yml/runs?branch=main&status=completed&per_page=1")
-    except subprocess.CalledProcessError:
-        return []  # the product has no qa-mutation-full yet
+        runs = gh_api(f"{base}/actions/workflows/qa-mutation-full.yml/runs?branch=main&status=success&per_page=1")
+    except subprocess.CalledProcessError as e:
+        if "404" in (e.stderr or "") or "Not Found" in (e.stderr or ""):
+            return []  # the product has no qa-mutation-full yet
+        return [f"qa-mutation-full: could not read its runs ({(e.stderr or '').strip()[:120]}); check by hand"]  # fail closed
     latest = (runs.get("workflow_runs") or [{}])[0].get("updated_at", "")
     if latest and time.time() - calendar.timegm(time.strptime(latest, "%Y-%m-%dT%H:%M:%SZ")) < 48 * 3600:
         return []
