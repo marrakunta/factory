@@ -23,6 +23,10 @@ import re
 import subprocess
 import sys
 import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import door_check  # noqa: E402
 
 MAX_REVIEW_ROUNDS = 4
 LIGHT_REVIEW_MAX_LINES = 400  # risk:low PRs at or under this many changed lines get a light review
@@ -76,6 +80,10 @@ def gh_pr(number: str, repo: str | None = None) -> dict:
     reviews = [{"body": r.get("body"), "submittedAt": r.get("submitted_at"), "commit": r.get("commit_id")}
                for r in gh_list(f"{base}/pulls/{number}/reviews")]
 
+    door_problems = []
+    if (pr.get("title") or "").startswith("Spec ") and not pr.get("merged_at"):
+        door_problems = spec_door_problems(base, number, sha)
+
     if pr.get("merged_at"):
         state = "MERGED"
     else:
@@ -96,7 +104,24 @@ def gh_pr(number: str, repo: str | None = None) -> dict:
         "body": pr.get("body") or "",
         "changedLines": (pr.get("additions") or 0) + (pr.get("deletions") or 0),
         "repo": base.removeprefix("repos/"),
+        "doorProblems": door_problems,
     }
+
+
+def spec_door_problems(base: str, number: str, sha: str) -> list[str]:
+    """door_check on the spec files a spec PR adds or changes (only the decisions it touches)."""
+    out = []
+    for f in gh_list(f"{base}/pulls/{number}/files"):
+        name = f.get("filename", "")
+        if not re.fullmatch(r"specs/\d{3}-[\w-]+\.md", name) or f.get("status") == "removed":
+            continue
+        raw = subprocess.run(
+            ["gh", "api", "-H", "Accept: application/vnd.github.raw", f"{base}/contents/{name}?ref={sha}"],
+            check=True, capture_output=True, text=True,
+        ).stdout
+        only = None if f.get("status") == "added" else door_check.changed_decisions(f.get("patch") or "")
+        out += [f"{name}: {p}" for p in door_check.problems(raw, only)]
+    return out
 
 
 def risk_of(pr: dict) -> str | None:
@@ -266,6 +291,10 @@ def decide(pr: dict) -> str:
     if not current and all_verdicts and fixes_need_no_rereview(pr):
         current = ["APPROVE"]  # P2/P3 fixes on risk:low: CI green is enough (ADR 0003 D9)
     if not current:
+        if is_spec_pr(pr) and pr.get("doorProblems"):
+            return (f"ACTION: send to the thread that opened PR #{n}: mark one-way doors in the spec "
+                    "before review (python factory/scripts/door_check.py <spec>): "
+                    + "; ".join(pr["doorProblems"]) + ".")
         if is_lane_pr(pr):
             gaps = form_gaps(pr)
             if gaps:
@@ -282,7 +311,7 @@ def decide(pr: dict) -> str:
     approved_at = ([ts for ts, v in all_verdicts if ts > head_time and v == "APPROVE"] or [head_time])[-1]
     if risk == "high" and not yuri_said_merge(pr, approved_at):
         return (f"NEEDS_YURI: gate G3. PR #{n} is risk:high and approved by review. "
-                "Ask Yuri with a decision card in chat. Only after his own yes, comment "
+                "The thread that merges this PR posts the G3 decision card in its own thread. Only after his own yes, comment "
                 "'G3 approved by Yuri in chat: <link>' on the PR and run this again.")
 
     return (f"ACTION: gh api -X PUT repos/{pr['repo']}/pulls/{n}/merge -f merge_method=squash\n"

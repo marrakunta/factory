@@ -1,6 +1,6 @@
 # REPORT.md: Yuri's status page, one per product
 
-Read before rewriting a product's `REPORT.md`. Rewrite it, do not append forever. Commit it alone with `[skip ci]` in the message. Sections, in order:
+Read before rewriting a product's `REPORT.md`. Rewrite it, do not append forever. It changes inside the lane or spec PR it describes, never in a PR of its own (`docs/process/gates.md`, "Status rides with the work"). Sections, in order:
 1. **Needs you** - gate items and blocked questions, each with a recommendation.
 2. **Done since last report** - one line per merged PR: intent, risk, link.
 3. **In flight** - lanes, state, next action.

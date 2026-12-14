@@ -1,0 +1,51 @@
+# Post-deploy smoke: after Railway reports a successful deploy of main, open the
+# dev stand in a real browser. Thread sandboxes cannot reach *.up.railway.app;
+# GitHub Actions can. Factory template: factory/templates/github/workflows/stand-smoke.yml
+name: stand-smoke
+
+on:
+  # Railway posts a commit status ("<project> - <service>") when a deploy finishes.
+  status:
+  workflow_dispatch:
+
+concurrency:
+  group: stand-smoke
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Repo variable STAND_URL wins; the default is this product's dev stand.
+  STAND_URL: ${{ vars.STAND_URL || '{{STAND_URL}}' }}
+  # Folder with package.json, @playwright/test and playwright.stand.config.ts.
+  WORKDIR: "{{WORKDIR}}"
+
+jobs:
+  smoke:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.state == 'success' &&
+       contains(github.event.target_url, 'railway.com') &&
+       contains(github.event.branches.*.name, 'main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install
+        working-directory: ${{ env.WORKDIR }}
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: Smoke the stand
+        working-directory: ${{ env.WORKDIR }}
+        run: npx playwright test -c playwright.stand.config.ts
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: stand-smoke
+          path: ${{ env.WORKDIR }}/test-results/
+          retention-days: 7
