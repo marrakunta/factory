@@ -4,4 +4,4 @@
   local: ~/dev/unfold
   what: Single-window chat where any phrase can be peeked or dived into; Phase 1 is a research prototype.
   status: active              # setup | active | paused | done
-  current: spec 001; T1-T3b merged; T4 PR #23 open; then T5a, T5b, G4
+  current: spec 001 done (G4 2026-12-14); spec 002 peek and dive, grill
