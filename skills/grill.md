@@ -1,6 +1,6 @@
 ---
 name: grill
-description: Interview Yuri about a feature or decision, one question at a time, and produce an ADR. Use when Yuri says "grill me", "let's decide", or brings a new feature idea.
+description: Interview Yuri about a feature or decision, one question at a time, and produce an ADR. Use only when Yuri asks ("grill me") or a decision is a one-way door; otherwise the orchestrator picks defaults (fleet.md).
 ---
 
 # Grill: from an idea to an ADR
