@@ -1,0 +1,45 @@
+# Separation of duties (factory docs/process/qa.md): the implementer cannot change QA tests or
+# tools, QA cannot change product code. pull_request_target runs THIS file and guard.py as they
+# are on the base branch, so a PR cannot weaken the check that judges it. The PR is checked out
+# only as data (git diff and reading qa/acceptance imports); none of its code is executed.
+# Copy from factory/templates/github/workflows/qa-guard.yml.
+name: qa-guard
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+concurrency:
+  group: qa-guard-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  WORKDIR: "{{WORKDIR}}"
+
+jobs:
+  guard:
+    name: qa-guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Base branch (trusted guard)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+      - name: PR head (data only)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          path: pr
+          persist-credentials: false
+      - name: Implementer cannot edit QA tests or tools; QA cannot edit product code
+        working-directory: pr/${{ env.WORKDIR }}
+        env:
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 "$GITHUB_WORKSPACE/base/$WORKDIR/qa/tools/guard.py" --base "$BASE_SHA" --labels "$LABELS"

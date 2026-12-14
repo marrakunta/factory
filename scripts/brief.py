@@ -4,10 +4,14 @@
 Usage:
   python scripts/brief.py lane <issue-number> --repo owner/name
   python scripts/brief.py review <pr-number> --repo owner/name
+  python scripts/brief.py qa spec:<NNN> --repo owner/name      (default: one QA thread per spec)
+  python scripts/brief.py qa <lane-issue-number> --repo owner/name
 
 A lane brief: the lane issue, then only the spec decisions, acceptance scenarios and ADR
 decisions it cites. A review brief: the PR form, the review mode and model, and the same
-excerpts for what the PR cites. Uses only `gh api` (REST).
+excerpts for what the PR cites. A QA brief: only the lane's acceptance scenarios (from the
+spec's task table), the decisions they cite and the spec's §3b test strategy; never the
+issue's implementation notes, primitives or code. Uses only `gh api` (REST).
 """
 import base64
 import re
@@ -34,6 +38,29 @@ def section_ids(text: str) -> list[str]:
 
 def scenario_ids(text: str) -> list[str]:
     return list(dict.fromkeys(f"A{n}" for n in SCENARIO_REF.findall(text)))
+
+
+SCENARIO_FULL = re.compile(r"\bA(\d+)([a-z]?)(?:\s*[-–]\s*A?(\d+)([a-z]?))?(?![\w])")
+
+
+def scenario_ids_full(text: str) -> list[str]:
+    """'A10, A10b, A16-A20, A9-A11b' -> A10, A10b, A16..A20, A9, A10, A11, A11b (keeps letter suffixes)."""
+    ids = []
+    for num, suffix, end, end_suffix in SCENARIO_FULL.findall(text):
+        if end:
+            ids += [f"A{num}{suffix}"] + [f"A{i}" for i in range(int(num) + 1, int(end) + 1)]
+            if end_suffix:
+                ids.append(f"A{end}{end_suffix}")
+        else:
+            ids.append(f"A{num}{suffix}")
+    return list(dict.fromkeys(ids))
+
+
+def task_row(spec_md: str, task: str) -> str:
+    for line in spec_md.splitlines():
+        if re.match(rf"^\|\s*{re.escape(task)}\b", line):
+            return line
+    return ""
 
 
 def adr_refs(text: str) -> dict[str, list[str]]:
@@ -85,7 +112,7 @@ def excerpts(repo: str, text: str) -> str:
             out.append(f"## From {path}")
             for sid in section_ids(text):
                 out.append(items(md, f"§{sid}") or f"(§{sid} not found)")
-            for aid in scenario_ids(text):
+            for aid in scenario_ids_full(text):
                 out.append(items(md, aid) or f"({aid} not found)")
     for num, ds in adr_refs(text).items():
         path = find_file(repo, "docs/adr", num)
@@ -127,15 +154,53 @@ def review_brief(repo: str, number: str) -> str:
     ])
 
 
+def all_scenarios(spec_md: str) -> list[str]:
+    m = re.search(r"^## 3\. Acceptance scenarios\n(.*?)(?=^## |\Z)", spec_md, re.S | re.M)
+    return re.findall(r"^- \*\*(A\d+[a-z]?)\*\*", m.group(1) if m else "", re.M)
+
+
+def qa_brief(repo: str, number: str) -> str:
+    if number.startswith("spec:"):
+        spec_num, task, body = number[5:], None, ""
+    else:
+        issue = gh_api(f"repos/{repo}/issues/{number}")
+        body = issue.get("body") or ""
+        found = SPEC_REF.search(body)
+        if not found:
+            return f"# QA {repo}#{number}: no spec named in the lane issue; ask the orchestrator."
+        spec_num, task = found.group(1), re.search(r"\btask\s+(T\w+)", body)
+    path = find_file(repo, "specs", spec_num)
+    md = read_file(repo, path) if path else ""
+    if task is None and not body:
+        ids = all_scenarios(md)
+    else:
+        row = task_row(md, task.group(1)) if task else ""
+        ids = scenario_ids_full(row) or scenario_ids_full(body)  # the spec's task table wins
+    scen = [items(md, a) or f"({a} not found)" for a in ids]
+    cited = section_ids("\n".join(scen))
+    strategy = re.search(r"^## 3b\. Test strategy\n(.*?)(?=^## |\Z)", md, re.S | re.M)
+    tag = f"S{spec_num}"
+    scope = f"spec {spec_num}, all scenarios" if not body else f"lane #{number} ({task.group(1) if task else '?'}), spec {spec_num}"
+    return "\n\n".join([
+        f"# QA acceptance for {repo}: {scope}",
+        "Follow factory/agents/qa.md, mode acceptance. Black-box: do not open the implementation, its PR or its tests.",
+        f"## Scenarios to prove (tag each test @{tag}-<id>)\n" + "\n".join(scen),
+        f"## Decisions they cite, from {path}\n" + "\n".join(items(md, f"§{c}") or f"(§{c} not found)" for c in cited),
+        "## Test strategy (§3b)\n" + (strategy.group(1).strip() if strategy else
+            "The spec has no §3b yet: list the risks you test for at the top of your PR."),
+        "Contract you may import: shared/. Tools: qa/README.md, qa/tools/trace.py, qa/tools/test_smells.py.",
+    ])
+
+
 def main() -> None:
     args = sys.argv[1:]
-    if "--repo" not in args or len(args) != 4 or args[0] not in {"lane", "review"}:
+    if "--repo" not in args or len(args) != 4 or args[0] not in {"lane", "review", "qa"}:
         print(__doc__)
         sys.exit(2)
     i = args.index("--repo")
     repo = args[i + 1]
     kind, number = [a for j, a in enumerate(args) if j not in (i, i + 1)]
-    print(lane_brief(repo, number) if kind == "lane" else review_brief(repo, number))
+    print({"lane": lane_brief, "review": review_brief, "qa": qa_brief}[kind](repo, number))
 
 
 if __name__ == "__main__":

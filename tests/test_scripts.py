@@ -34,6 +34,20 @@ def pr(**kw):
 
 
 class NextStep(unittest.TestCase):
+    def test_qa_files_get_full_opus_review_but_pending_deletions_do_not(self):
+        self.assertFalse(next_step.touches_qa([{"filename": "qa/pending.txt", "additions": 0, "deletions": 3},
+                                               {"filename": "web/a.ts", "additions": 9}]))
+        self.assertTrue(next_step.touches_qa([{"filename": "qa/pending.txt", "additions": 1}]))
+        self.assertTrue(next_step.touches_qa([{"filename": "qa/acceptance/a.qa.ts", "additions": 1}]))
+        self.assertIn("on opus, review mode full", next_step.decide(pr(touchesQa=True)))
+        self.assertIn("on sonnet, review mode light", next_step.decide(pr(touchesQa=False)))
+
+    def test_last_lane_needs_full_live_qa_coverage(self):
+        out = next_step.decide(pr(qaCoverage=["S001-A16 pending", "S001-A17 missing"]))
+        self.assertTrue(out.startswith("ACTION"))
+        self.assertIn("S001-A17 missing", out)
+        self.assertNotIn("reviewer", out)
+
     def test_light_review_on_sonnet_for_small_low_risk(self):
         out = next_step.decide(pr())
         self.assertIn("on sonnet, review mode light", out)
