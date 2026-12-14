@@ -91,6 +91,14 @@ class GuardTest(unittest.TestCase):
 
     def test_stryker_disable_is_refused_outside_qa(self):
         self.assertEqual(len(guard.disable_problems([("web/src/a.ts", "// Stryker disable all"), ("qa/README.md", "Stryker disable")])), 1)
+        self.assertEqual(len(guard.disable_problems([("server/app/a.py", "def f():  # pragma: no mutate block"),
+                                                     ("server/app/b.py", "x = 1  # pragma:no mutate"),
+                                                     ("server/app/c.py", "def f():  # pragma: no cover, no mutate block"),
+                                                     ("server/tests/conftest.py", 'if "__mutmut_" in os.environ["MUTANT_UNDER_TEST"]:'),
+                                                     ("app/vitest.setup.ts", "if (globalThis.__stryker__) fail()"),
+                                                     ("qa/tools/x.py", "MUTANT_UNDER_TEST"),
+                                                     ("specs/005-x.md", "STRYKER_ and pragma: no mutate are refused"),
+                                                     (".github/workflows/qa.yml", "STRYKER_X: 1")])), 5)
 
 
 class SmellsTest(unittest.TestCase):
@@ -133,6 +141,32 @@ class MutationTest(unittest.TestCase):
         self.assertEqual(mutate_changed.targets(files, self.CONF), ["server/src/hub.ts"])
         self.assertEqual(mutate_changed.unmatched(files, self.CONF), ["web/src/lib/clock.ts", "web/src/ui/App.tsx"])
 
+    def test_python_targets_modules_and_status_counts(self):
+        conf = {"mutate": [], "python": {"dir": "server", "mutate": ["server/app/*.py", "server/app/providers/*.py"],
+                                        "exclude": ["server/app/main.py"]}}
+        files = ["server/app/chat.py", "server/app/main.py", "server/app/providers/fake.py", "server/tests/test_chat.py", "server/app/__init__.py"]
+        self.assertEqual(mutate_changed.py_targets(files, conf),
+                         ["server/app/__init__.py", "server/app/chat.py", "server/app/providers/fake.py"])
+        self.assertEqual(mutate_changed.unmatched(files, conf), [])
+        self.assertEqual(mutate_changed.py_module("server/app/providers/fake.py", "server"), "app.providers.fake")
+        self.assertEqual(mutate_changed.py_module("server/app/__init__.py", "server"), "app")
+        counts = mutate_changed.py_counts({"a": 1, "b": 3, "c": 0, "d": None, "e": 36, "f": 34, "g": 35, "h": 2, "i": -11, "j": 5})
+        self.assertEqual(counts, {"Killed": 2, "Survived": 5, "NoCoverage": 2, "Timeout": 1})
+        self.assertIsNone(mutate_changed.file_pct({}))  # no mutants: not scored, reported
+
+    def test_mutmut_config_belongs_to_qa(self):
+        d = Path(tempfile.mkdtemp())
+        (d / "pyproject.toml").write_text('[tool.mutmut]\nsource_paths = ["app/"]\n')
+        py = {"dir": str(d), "config": {"source_paths": ["app/"]}}
+        mutate_changed.check_mutmut_config(py)
+        (d / "pyproject.toml").write_text('[tool.mutmut]\nsource_paths = ["app/"]\nmutate_only_covered_lines = true\n')
+        with self.assertRaises(SystemExit):
+            mutate_changed.check_mutmut_config(py)
+        (d / "pyproject.toml").write_text('[tool.mutmut]\nsource_paths = ["app/"]\n')
+        (d / "setup.cfg").write_text("[mutmut]\nx=1\n")
+        with self.assertRaises(SystemExit):
+            mutate_changed.check_mutmut_config(py)
+
     def test_per_file_scores(self):
         d = Path(tempfile.mkdtemp()) / "m.json"
         d.write_text('{"files": {"a.ts": {"mutants": [{"status": "Killed"}, {"status": "Killed"}]},'
@@ -140,6 +174,19 @@ class MutationTest(unittest.TestCase):
         total, _, per_file = mutate_changed.score(d)
         self.assertEqual(round(total), 60)
         self.assertEqual({k: round(v) for k, v in per_file.items()}, {"a.ts": 100, "b.ts": 33})
+
+
+class BootstrapSeedsQaTest(unittest.TestCase):
+    def test_new_product_gets_qa_tooling_and_workflows(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as d:
+            dest = Path(d) / "p"
+            subprocess.run(["bash", str(ROOT / "scripts" / "bootstrap_product.sh"), str(dest), "p"],
+                           check=True, capture_output=True)
+            for f in ["qa/tools/guard.py", "qa/tools/trace.py", "qa/mutation.json", "qa/pending.txt",
+                      ".github/workflows/qa.yml", ".github/workflows/qa-guard.yml"]:
+                self.assertTrue((dest / f).exists(), f)
+            self.assertNotIn("{{WORKDIR}}", (dest / ".github/workflows/qa.yml").read_text())
 
 
 class BriefScenarioTest(unittest.TestCase):

@@ -42,6 +42,14 @@ class NextStep(unittest.TestCase):
         self.assertIn("on opus, review mode full", next_step.decide(pr(touchesQa=True)))
         self.assertIn("on sonnet, review mode light", next_step.decide(pr(touchesQa=False)))
 
+    def test_required_qa_checks_must_report(self):
+        ok = [{"name": n, "status": "COMPLETED", "conclusion": "SUCCESS"} for n in ("verify", *next_step.QA_REQUIRED)]
+        self.assertEqual(next_step.checks_state(pr(statusCheckRollup=ok[:2], requiredChecks=list(next_step.QA_REQUIRED))),
+                         ("missing", ["qa-trace", "qa-acceptance"]))
+        self.assertIn("never reported", next_step.decide(pr(statusCheckRollup=ok[:2], requiredChecks=list(next_step.QA_REQUIRED))))
+        self.assertEqual(next_step.checks_state(pr(statusCheckRollup=ok, requiredChecks=list(next_step.QA_REQUIRED))), ("passed", []))
+        self.assertEqual(next_step.checks_state(pr(statusCheckRollup=ok[:1])), ("passed", []))  # product without qa/
+
     def test_last_lane_needs_full_live_qa_coverage(self):
         out = next_step.decide(pr(qaCoverage=["S001-A16 pending", "S001-A17 missing"]))
         self.assertTrue(out.startswith("ACTION"))
