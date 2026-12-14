@@ -3,5 +3,6 @@
   "mutate": ["server/src/*.ts", "web/src/sync/*.ts", "web/src/player/*.ts", "shared/*.ts"],
   "exclude": ["*.test.ts", "server/src/main.ts", "web/src/sync/browser.ts", "web/src/player/SoundCloudPlayer.ts"],
   "break": 60,
-  "file_floor": 40
+  "file_floor": 40,
+  "node_dir": "."
 }

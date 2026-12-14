@@ -15,7 +15,12 @@ cp "$t/primitives.yaml"  "$dest/docs/primitives.yaml"
 cp "$t/github/pull_request_template.md" "$dest/.github/"
 cp "$t/github/ISSUE_TEMPLATE/"*.md "$dest/.github/ISSUE_TEMPLATE/"
 cp "$here/.gitignore" "$dest/.gitignore"
+# Independent QA (docs/process/qa.md): every product gets the same tooling and guard workflows.
+# Left to fill by hand: {{START_COMMAND}}/{{HEALTH_PATH}} in qa/playwright.qa.config.ts, the globs in qa/mutation.json.
+mkdir -p "$dest/.github/workflows"
+cp -R "$t/qa" "$dest/qa"
+for f in qa.yml qa-guard.yml; do sed -e 's/{{WORKDIR}}/./g' "$t/github/workflows/$f" > "$dest/.github/workflows/$f"; done
 for f in CLAUDE.md PRODUCT.md REPORT.md; do
   sed -e "s/{{NAME}}/$name/g" -e "s/{{ONE_LINE_DESCRIPTION}}/$desc/g" "$t/$f" > "$dest/$f"
 done
-echo "created $name in $dest; add it to projects.yaml"
+echo "created $name in $dest; add it to projects.yaml; fill the {{...}} marks in qa/ (docs/process/new-product.md step 5)"
