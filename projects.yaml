@@ -3,5 +3,5 @@
   repo: marrakunta/unfold        # fill in after the GitHub repo exists
   local: ~/dev/unfold
   what: Single-window chat where any phrase can be peeked or dived into; Phase 1 is a research prototype.
-  status: setup               # setup | active | paused | done
-  current: spec 001 walking skeleton; G1 = unfold PR #1, G2 = unfold PR #2 (spec reviewed, fixes applied)
+  status: active              # setup | active | paused | done
+  current: spec 001 approved; lanes #3-#9 open, T1 (#3) next
