@@ -1,5 +1,6 @@
 """Unit tests for the deterministic process scripts. Run: python -m unittest discover -s tests"""
 import sys
+import time
 import unittest
 from pathlib import Path
 
@@ -89,6 +90,7 @@ class NextStep(unittest.TestCase):
                                                {"filename": "web/a.ts", "additions": 9}]))
         self.assertTrue(next_step.touches_qa([{"filename": "qa/pending.txt", "additions": 1}]))
         self.assertTrue(next_step.touches_qa([{"filename": "qa/acceptance/a.qa.ts", "additions": 1}]))
+        self.assertTrue(next_step.touches_qa([{"filename": "specs/002-ui.md", "additions": 1}]))  # can park QA tests
         self.assertIn("on opus, review mode full", next_step.decide(pr(touchesQa=True)))
         self.assertIn("on sonnet, review mode light", next_step.decide(pr(touchesQa=False)))
 
@@ -105,6 +107,31 @@ class NextStep(unittest.TestCase):
         self.assertTrue(out.startswith("ACTION"))
         self.assertIn("S001-A17 missing", out)
         self.assertNotIn("reviewer", out)
+
+    def test_g4_blocks_on_parked_tests_whatever_specs_the_pr_names(self):
+        import base64
+        files = {"specs": [{"type": "file", "path": "specs/001-x.md"}, {"type": "file", "path": "specs/004-y.md"}],
+                 "specs/001-x.md": "## 3. Acceptance scenarios\n- **A3** WHEN a THEN b.\n",
+                 "specs/004-y.md": "## 3. Acceptance scenarios\n- **A1** WHEN c THEN d.\n",
+                 "qa/acceptance": [{"type": "file", "path": "qa/acceptance/a.qa.ts"}],
+                 "qa/acceptance/a.qa.ts": 'test("@S001-A3 x", () => {})\ntest("@S004-A1 y", () => {})\n',
+                 "qa/pending.txt": "S001-A3  # parked: superseded by spec 004 §2.1\n"}
+
+        def fake(path):
+            if "actions/workflows" in path:
+                return {"workflow_runs": [{"updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}]}
+            key = path.split("/contents/")[1].split("?")[0]
+            v = files[key]
+            return v if isinstance(v, list) else {"type": "file", "path": key, "content": base64.b64encode(v.encode()).decode()}
+
+        orig = next_step.gh_api
+        next_step.gh_api = fake
+        try:
+            out = next_step.qa_coverage("repos/o/p", "sha", "Lane T3 (spec 004)")
+        finally:
+            next_step.gh_api = orig
+        self.assertEqual(len(out), 1)
+        self.assertIn("S001-A3 parked", out[0])
 
     def test_light_review_on_sonnet_for_small_low_risk(self):
         out = next_step.decide(pr())

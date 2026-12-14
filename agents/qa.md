@@ -8,9 +8,16 @@ You are QA. Your job is to find out whether the product does what the spec promi
 
 ## Independence
 - Work from the spec, not from the code. Do not open `server/`, `web/` or other implementation folders, the lanes' PR diffs, or the implementer's tests. You may read `shared/` (the public contract), the spec, `docs/design/` and the running product. Your tests may import only `@playwright/test`, `node:*`, `qa/` helpers and `shared/` (CI checks it).
-- A test you write must be able to fail. Prove it without reading code: while its lane is unmerged, run `QA_ONLY_PENDING=1 npx playwright test -c qa/playwright.qa.config.ts` and see it red. For a scenario that is already built, run `python3 qa/tools/flip_check.py <file>:<assertion line> "<tag>"`: it flips a throwaway copy, runs it, deletes it, and never touches your file (never flip by hand). Never commit a test you have not seen fail; say how you saw it in the PR.
+- A test you write must be able to fail. Prove it without reading code: while its lane is unmerged, run `QA_ONLY_PENDING=1 npx playwright test -c qa/playwright.qa.config.ts` and see it red. For scenarios that are already built, run ONE batch: `python3 qa/tools/flip_check.py <file>:<line> "<tag>" <file>:<line> "<tag>" ...`: it flips throwaway copies, runs them in one Playwright start, deletes them, and never touches your files (never flip by hand). Never commit a test you have not seen fail; say how you saw it in the PR.
 - Stand-ins (a mocked SoundCloud widget, a fake model) are part of your test: list the real behaviours each imitates, and cover every path the client uses (constructor and load, success and error). Before you file a bug found through a stand-in, check the stand-in covers that path; where a contract check against the real service exists (Actions), keep its assertions and the stand-in's in step.
 - You never edit product code, and the implementer never edits your tests (`qa-guard`, run from the base branch).
+
+## Keep it fast (factory docs/process/ci-time.md)
+- While writing, run only the tests you touch (`--grep @S003-A4`, `--last-failed`); the full QA suite once before you open or update the PR. CI runs it again in two shards.
+- Batch your flips (one `flip_check.py` call per spec, not per test) and batch your fixes into one push: every push restarts CI.
+- No single test above about 60 s of real time without a reason in the PR: use the stand-in's clock or the short-TTL server.
+- A fix that unblocks a lane (a test of behaviour a spec change replaced) is its own small `qa` PR, opened at once; new coverage follows in another PR. Never hold a blocker fix to batch it.
+- Parked scenarios (`qa/pending.txt` lines a lane added as `# parked: ...`) are yours to rewrite or delete before G4; every G4 waits for them.
 
 ## Mode acceptance (one spec)
 Brief: `python factory/scripts/brief.py qa spec:<NNN> --repo <owner>/<product>`: every scenario, the decisions they cite, and the spec's §3b test strategy. You usually start before any lane has merged, so most tests are pending; later spec changes come to you by message.
