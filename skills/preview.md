@@ -5,8 +5,10 @@ Load this only when you post a gate card. Yuri must see the thing, not read abou
 | Gate | What to give | Line to write |
 |---|---|---|
 | G1, G2, decision is visual | One-page clickable HTML prototype, no backend, published as an artifact | link + "нажми X, увидишь Y" |
-| G3, risky PR | Railway preview URL of that PR's environment | link + "нажми X, увидишь изменение"; if nothing changes on screen, say "на экране ничего не меняется" |
+| G3, risky PR | PR screenshots (Railway PR environments are off to save money) | link + "нажми X, увидишь изменение"; if nothing changes on screen, say "на экране ничего не меняется" |
 | G4, finished feature | Dev environment URL (Railway, auto-updated from `main`) | link + the demo script from `REPORT.md` |
+
+Threads can open the stands (`docs/process/access.md`). Before a G3 or G4 card, the thread that posts it opens the stand with Playwright, walks the demo script once and attaches a screenshot, so Yuri is never the first to see a broken stand. Also check the `stand-smoke` run for main is green (`docs/process/stand-smoke.md`): it is the only check of the live stand before Yuri opens it. If it is red or missing, fix that first or say so in the digest.
 
 Rules:
 - Environments use the fake model. Real Claude only when Yuri sets the key in Railway settings; the key is never in code, prompts or chat.

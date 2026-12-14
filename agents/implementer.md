@@ -21,7 +21,11 @@ You implement exactly one lane. This file and your brief are all the process you
 1. `make verify` is green; every acceptance scenario in the brief has a test, or for UI flows a Playwright e2e plus screenshots; you clicked through anything user-visible.
 2. Open the PR with `.github/pull_request_template.md` filled in completely (risk and door type included), label it with exactly one `risk:` label, link the issue.
 3. Run `python factory/scripts/next_step.py <pr> --repo <owner>/<product> --wait` once. It checks the PR form and waits for CI inside the script. Fix what it reports, then report the PR link to the orchestrator in one message, which also asks for a reviewer. Do not wait in a loop yourself.
-4. If you own the last lane of the spec, update `PRODUCT.md` (one page, plain Russian, how the product works now, no plans or ids) in your PR.
+4. Status rides in your PR: update the product's `REPORT.md` lines for your lane (and `projects.yaml` in factory, if the orchestrator asks) in the same PR, never in a separate one.
+5. If you own the last lane of the spec, update `PRODUCT.md` (one page, plain Russian, how the product works now, no plans or ids) in your PR, and mark the spec "pending acceptance" in `REPORT.md`.
+
+## Gates in your PR
+If `next_step.py` says `NEEDS_YURI` (G3), or your lane is the spec's last (G4), post the gate card yourself in your own thread (`request_decision`, digest format from the orchestrator's brief), then tell the orchestrator the card is up. Merge only after Yuri's own answer to your card. For G4, after the yes, record "Done / Accepted by Yuri" in one follow-up PR and merge it yourself on green CI, without review (the only allowed status-only PR).
 
 ## Fix rounds
 Fix P1 and cheap P2 findings from the review in new commits, run `next_step.py --wait` once, and tell the orchestrator. P3 findings become `friction` issues.
