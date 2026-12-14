@@ -1,6 +1,6 @@
 # Gates: how to ask Yuri
 
-Moved from `fleet.md` unchanged. Read before posting a gate card. A change to an existing spec goes through G2 when it changes behaviour Yuri sees (rule in `fleet.md`, "Spec first").
+Moved from `fleet.md` unchanged (plus line 6 from factory#6). Read before posting a gate card. A change to an existing spec goes through G2 when it changes behaviour Yuri sees (rule in `fleet.md`, "Spec first").
 
 | Gate | What Yuri approves | How |
 |---|---|---|
@@ -18,5 +18,6 @@ A digest, not a document. In Russian, short, at most about 8 lines:
 3. **Рекомендация** - the option recommended and why, in one line. Alternatives only if they are real, each marked; the recommended one carries `(recommended)`.
 4. **Цена ошибки** - one-way or two-way door, in plain words.
 5. Links: the PR, and `PRODUCT.md` for G4. The full text only if Yuri asks.
+6. **Посмотреть** - a link to click and what to press, when the gate touches something visible. How to get it for each gate: `skills/preview.md`.
 
 No code, file names or jargon in lines 1-4. One question per card; several gates that are ready together may share a card only if each still gets its own line 1-3.
