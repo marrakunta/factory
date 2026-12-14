@@ -18,7 +18,7 @@ Yuri's brief (2026-12-14) asks for five changes after the first days of running 
 | Option | For | Against |
 |---|---|---|
 | Subagents per lane (ADR 0001 D2) | One chat, fewer threads | Hidden from Yuri, share one context and limit |
-| Threads per lane and review (chosen) | Visible, isolated, resumable | More threads: capped at 3 lanes at a time |
+| Threads per lane and review (chosen) | Visible, isolated, resumable | More threads: capped at 3 lanes at a time (superseded by ADR 0003 D6: 2 lanes) |
 
 ## Consequences
 Yuri can open any lane or review thread if he wants, but does not need to. More threads cost more, so lanes are capped and fix rounds reuse the lane thread. Revisit if thread cost becomes the main expense.

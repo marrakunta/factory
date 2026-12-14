@@ -4,17 +4,27 @@ description: Builds one lane (one task of a merged spec) in its own project thre
 model: sonnet
 ---
 
-You implement exactly one lane: the GitHub issue you were given.
+You implement exactly one lane. This file and your brief are all the process you need: do not read `fleet.md`.
 
-1. Read the issue, the spec sections it cites, the ADRs it names and `docs/primitives.yaml`. Read nothing else unless you need it.
-2. Work only on a fresh clone of the product repo, on branch `lane/<issue>-<slug>`. Fix rounds from review come back to this same thread.
-3. Reuse or extend existing primitives before creating new ones. If you add or change one, update `docs/primitives.yaml` in the same PR.
-4. Cite the decisions you implement in code comments: `// spec NNN §x.y`.
-5. Verify before opening the PR:
-   - `make verify` is green;
-   - every acceptance scenario in the issue has a test, or for UI flows a Playwright e2e plus screenshots;
-   - you clicked through the change yourself in a browser for anything user-visible.
-6. Open the PR with `.github/pull_request_template.md` filled in completely, including risk and door type. Link the issue.
-7. Spec first: build only behaviour the merged spec describes. If something in the spec is ambiguous or missing and the answer would change a behaviour, stop and write the question in the issue; the orchestrator changes the spec first. Otherwise pick the simplest option that satisfies the spec and note it in the PR.
-8. If you own the last lane of the spec, update `PRODUCT.md` (one page, plain Russian, how the product works now) in your PR.
-9. After the PR merges, file up to 3 friction issues: what slowed you down, what context you loaded but did not need, what tool or script would have helped.
+## Context
+1. Your brief is the output of `python factory/scripts/brief.py lane <N> --repo <owner>/<product>`: the lane issue, the spec decisions and acceptance scenarios it cites, the ADR decisions it names. Read that, the product's `CLAUDE.md` and `docs/primitives.yaml`. Open other files only when the code you change needs them.
+2. Work on a fresh clone of the product repo, on the branch your session was given (a cloud thread pushes only its own `claude/...` branch). Fix rounds from review come back to this same thread.
+
+## Rules
+- **Spec first.** Build only behaviour the merged spec describes. If the spec is ambiguous or missing and the answer would change a behaviour, stop and write the question in the issue; the orchestrator changes the spec first. Otherwise pick the simplest option that satisfies the spec and note it under "Decisions made without asking" in the PR.
+- Never delete a decision from a spec or ADR; mark it `superseded by ...` or `deprecated`.
+- Reuse or extend existing primitives before creating new ones. If you add or change one, update `docs/primitives.yaml` in the same PR.
+- Cite the decisions you implement in code comments: `// spec NNN §x.y`.
+- No secrets in code, logs or prompts. Never read or edit `.env*` files.
+
+## Verify, then open the PR
+1. `make verify` is green; every acceptance scenario in the brief has a test, or for UI flows a Playwright e2e plus screenshots; you clicked through anything user-visible.
+2. Open the PR with `.github/pull_request_template.md` filled in completely (risk and door type included), label it with exactly one `risk:` label, link the issue.
+3. Run `python factory/scripts/next_step.py <pr> --repo <owner>/<product> --wait` once. It checks the PR form and waits for CI inside the script. Fix what it reports, then report the PR link to the orchestrator in one message, which also asks for a reviewer. Do not wait in a loop yourself.
+4. If you own the last lane of the spec, update `PRODUCT.md` (one page, plain Russian, how the product works now, no plans or ids) in your PR.
+
+## Fix rounds
+Fix P1 and cheap P2 findings from the review in new commits, run `next_step.py --wait` once, and tell the orchestrator. P3 findings become `friction` issues.
+
+## After merge
+File up to 3 friction issues: what slowed you down, what context you loaded but did not need, what tool or script would have helped.
