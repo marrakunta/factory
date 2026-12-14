@@ -67,6 +67,11 @@ class NextStep(unittest.TestCase):
         reviews = [{"body": "Verdict: CHANGES\n- **P1** a.py:3 breaks §2.4", "submittedAt": "2026-01-01T09:00:00Z"}]
         self.assertIn("review mode delta", next_step.decide(pr(reviews=reviews)))
 
+    def test_any_p1_mention_forces_delta_review(self):
+        for text in ["**P1: breaks §2.4**", "P1: breaks §2.4", "**P1:** breaks", "1. P1 breaks"]:
+            reviews = [{"body": f"Verdict: CHANGES\n{text}", "submittedAt": "2026-01-01T09:00:00Z"}]
+            self.assertIn("review mode delta", next_step.decide(pr(reviews=reviews)), text)
+
     def test_medium_risk_fixes_always_get_delta_review(self):
         reviews = [{"body": "Verdict: CHANGES\n- **P2** x", "submittedAt": "2026-01-01T09:00:00Z"}]
         body = FORM.replace("Risk: low", "Risk: medium")

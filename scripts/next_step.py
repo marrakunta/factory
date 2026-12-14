@@ -207,7 +207,7 @@ def latest_review_body(pr: dict) -> str:
     return best[1]
 
 
-P1_FINDING = re.compile(r"\*\*P1\*\*|^\s*[-*]\s*P1\b", re.MULTILINE)
+P1_FINDING = re.compile(r"\bP1\b")  # fail safe: any mention of P1 in the review means another round
 
 
 def fixes_need_no_rereview(pr: dict) -> bool:
