@@ -5,6 +5,8 @@ and does exactly what it says, instead of remembering the process.
 Usage: python scripts/next_step.py <pr-number> [--repo owner/name] [--wait [seconds]]
        python scripts/next_step.py card <owner/repo#N> [<owner/repo#N> ...] [--gate G3|G4|merge]
          prints the decision card for Yuri that names every PR to merge (docs/process/gates.md)
+       python scripts/next_step.py ready <owner/repo> [<owner/repo> ...]
+         one card for EVERY open PR that is ready to merge in these repos (ADR 0008 D2: one card per batch)
 
 --wait keeps polling inside the script while the answer is WAIT (CI running), up to
 540 seconds by default, so the model spends one call instead of one tick per poll.
@@ -31,7 +33,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import door_check  # noqa: E402
 
-MAX_REVIEW_ROUNDS = 3  # round 3 is a closing round: only the open P1s of round 2 (ADR 0006 D2)
+MAX_REVIEW_ROUNDS = 2  # round 2 is the last: delta plus the P1s still open (ADR 0008 D3, was 3 in ADR 0006 D2)
 END_OF_SPEC_LABEL = "review:end-of-spec"  # ADR 0006 D5: experiment, one spec at a time
 LIGHT_REVIEW_MAX_LINES = 400  # risk:low PRs at or under this many changed lines get a light review
 WAIT_POLL_SECONDS = 30
@@ -370,14 +372,10 @@ def review_plan(pr: dict, earlier_verdicts: int) -> tuple[str, str]:
     model = "opus" if is_spec_pr(pr) or risk == "high" or qa else "sonnet"
     if end_of_spec(pr) and pr.get("lastLane") and not earlier_verdicts:
         return "end-of-spec (every lane of the spec since the spec merged, plus the live stand)", "opus"
-    changes = sum(1 for _, v in verdicts(pr) if v == "CHANGES")
-    if changes >= 2:
+    if earlier_verdicts:  # round 2 is the last (ADR 0008 D3): open P1s and what the fix broke, nothing else
         sha = last_reviewed_sha(pr)
-        return (f"closing ({sha}..{pr.get('headSha', 'HEAD')[:12]}): only the open P1s of the last review" if sha
-                else "closing: only the open P1s of the last review"), model
-    if earlier_verdicts:
-        sha = last_reviewed_sha(pr)
-        return (f"delta ({sha}..{pr.get('headSha', 'HEAD')[:12]})" if sha else "delta (since the last review)"), model
+        rng = f" ({sha}..{pr.get('headSha', 'HEAD')[:12]})" if sha else " (since the last review)"
+        return f"closing delta{rng}: only P1s still open and problems the fix introduced; P2/P3 become friction issues", model
     if risk == "low" and not is_spec_pr(pr) and not qa and pr.get("changedLines", 0) <= LIGHT_REVIEW_MAX_LINES:
         return "light", model
     return "full", model
@@ -423,8 +421,8 @@ def decide(pr: dict) -> str:
     all_verdicts = verdicts(pr)
     rounds = sum(1 for _, v in all_verdicts if v == "CHANGES")
     if rounds >= MAX_REVIEW_ROUNDS:
-        return (f"NEEDS_YURI: PR #{n} failed review {rounds} times (the last one a closing round). "
-                "Summarise the disagreement in REPORT.md.")
+        return (f"NEEDS_YURI: PR #{n} failed review {rounds} times (round 2 is the last, ADR 0008 D3): a P1 is still open. "
+                "Summarise the disagreement in REPORT.md and put it in the next batch card as a question.")
 
     current = [v for ts, v in all_verdicts if ts > head_time]
     if not current and all_verdicts and fixes_need_no_rereview(pr):
@@ -485,8 +483,37 @@ def card(refs: list[str], gate: str = "merge") -> str:
             "After his yes on option 0 this same thread merges exactly these PRs, each on green CI.")
 
 
+MERGE_READY = "ACTION: gh api -X PUT"
+
+
+def ready(repos: list[str]) -> str:
+    """ADR 0008 D2: one merge card per batch. Every open PR in these repos whose next step is the merge
+    goes on ONE card; the thread that posts it merges them all after Yuri's yes."""
+    refs, notes = [], []
+    for repo in repos:
+        for pr in gh_api(f"repos/{repo}/pulls?state=open&per_page=50"):
+            if pr.get("draft"):
+                continue
+            answer = decide(gh_pr(str(pr["number"]), repo))
+            if answer.startswith(MERGE_READY):
+                refs.append(f"{repo}#{pr['number']}")
+            else:
+                notes.append(f"  {repo}#{pr['number']}: {answer.splitlines()[0][:110]}")
+    head = "Not ready (stay out of this card):\n" + "\n".join(notes) if notes else "No other open PRs."
+    if not refs:
+        return "WAIT: nothing is ready to merge.\n" + head
+    return card(refs) + "\n" + head
+
+
 def main() -> None:
     args = sys.argv[1:]
+    if args[:1] == ["ready"]:
+        repos = args[1:]
+        if not repos or not all(re.fullmatch(r"[\w.-]+/[\w.-]+", r) for r in repos):
+            print(__doc__)
+            sys.exit(2)
+        print(ready(repos))
+        return
     if args[:1] == ["card"]:
         gate = "merge"
         if "--gate" in args:

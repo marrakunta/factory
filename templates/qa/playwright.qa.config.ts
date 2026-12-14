@@ -2,7 +2,7 @@
 // the product's playwright.config.ts: the implementer edits that file (testIgnore, webServer,
 // fake switches), and it must not be able to change what QA's tests run against.
 // Fill the web servers for the product once; they belong to QA from then on.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
 
 const ROOT = new URL("..", import.meta.url).pathname;
@@ -18,6 +18,19 @@ const pending = readFileSync(new URL("./pending.txt", import.meta.url), "utf8")
 const onlyPending = !!process.env.QA_ONLY_PENDING;
 const pendingRe = pending.length ? new RegExp(pending.map((p) => `@${p}\\b`).join("|")) : undefined;
 
+// Open product bugs (qa/known-bugs.txt, factory ADR 0008): a QA test that reproduces bug #N carries
+// `@bug<N>` in its title. While the line is listed the test runs apart (QA_ONLY_KNOWN=1, expected to
+// fail); the PR that fixes the bug deletes the line, and the test must then pass in the suite. One
+// PR for the fix, no QA follow-up PR, and the lane still never edits the test.
+const knownFile = new URL("./known-bugs.txt", import.meta.url);
+const known = (existsSync(knownFile) ? readFileSync(knownFile, "utf8") : "")
+  .split("\n")
+  .map((l) => (l.split("#")[0] ?? "").trim())
+  .filter(Boolean);
+const knownRe = known.length ? new RegExp(known.map((n) => `@bug${n}\\b`).join("|")) : undefined;
+const onlyKnown = !!process.env.QA_ONLY_KNOWN;
+const skipped = [pendingRe, knownRe].filter((r): r is RegExp => r !== undefined);
+
 export default defineConfig({
   testDir: "./acceptance",
   testMatch: "**/*.qa.ts",
@@ -27,7 +40,11 @@ export default defineConfig({
   workers: 1,
   forbidOnly: !!process.env.CI,
   retries: 0,
-  ...(onlyPending ? { grep: pendingRe ?? /a^/ } : { grepInvert: pendingRe }),
+  ...(onlyPending
+    ? { grep: pendingRe ?? /a^/ }
+    : onlyKnown
+      ? { grep: knownRe ?? /a^/ }
+      : { grepInvert: skipped.length ? skipped : undefined }),
   reporter: process.env.CI
     ? [["list"], ["html", { open: "never", outputFolder: "../playwright-report-qa" }]]
     : "list",

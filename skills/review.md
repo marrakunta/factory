@@ -15,8 +15,7 @@ Do not flag: style a linter or formatter owns; naming and structure taste when t
 ## Modes
 - **full** (spec PRs, `risk:medium`, `risk:high`, large `risk:low`): all of "For a code PR" or "For a spec PR" below, reading whatever code you need.
 - **light** (small `risk:low`): read the diff and the decisions it cites, nothing else. Do steps 2 to 5 below on the diff only. Step 4 is not optional: say in one line whether the diff touches a high-risk area (data model or migrations, deleting data, auth, secrets, money, external contracts, any other one-way door). If it does, the verdict is `CHANGES` with **P1**: relabel `risk:high`.
-- **delta** (round 2): read the previous review's findings and the diff since that review's commit (`git diff <sha>..HEAD`; the brief prints the range). Check each finding is fixed and the delta adds no new problem. Do not re-review the rest.
-- **closing** (round 3, the last): only the P1s still open after round 2. `APPROVE` when they are fixed; anything else goes to friction. A third `CHANGES` stops the PR for Yuri.
+- **closing delta** (round 2, the last; ADR 0008 D3): read the previous review's findings and the diff since that review's commit (`git diff <sha>..HEAD`; the brief prints the range). `CHANGES` only for a P1 still open or a P1 the fix itself introduced. Every P2 and P3 left goes into the review as friction (the orchestrator files issues), never into `CHANGES`. A second `CHANGES` stops the PR for Yuri. Do not re-review the rest.
 - **end-of-spec** (trial, label `review:end-of-spec`): the spec's `risk:low` lanes merged without their own review; this last lane's review covers all of them. Read the spec, every lane PR merged since the spec PR (`git diff <spec merge>..HEAD`), and click the live stand at 360 and 1440 px against the G4 demo. Full depth; findings in earlier lanes go back as fixes in this PR.
 
 ## For a code PR

@@ -64,13 +64,29 @@ class NextStep(unittest.TestCase):
         self.assertTrue(out.startswith("NEEDS_YURI"))
         self.assertIn("G3: разрешаешь смержить r#5?", out)
 
-    def test_third_round_is_a_closing_round_and_then_stops(self):
-        two = [{"body": "Verdict: CHANGES at abc1234 P1 x", "createdAt": "2026-01-01T0%d:00:00Z" % i} for i in (1, 2)]
-        p = pr(labels=[{"name": "risk:medium"}], comments=two, body=FORM.replace("Risk: low", "Risk: medium"),
+    def test_second_round_is_the_last_closing_delta_and_then_stops(self):
+        one = [{"body": "Verdict: CHANGES at abc1234 P1 x", "createdAt": "2026-01-01T01:00:00Z"}]
+        p = pr(labels=[{"name": "risk:medium"}], comments=one, body=FORM.replace("Risk: low", "Risk: medium"),
                commits=[{"committedDate": "2026-01-01T03:00:00Z", "sha": "def5678"}])
-        self.assertIn("review mode closing", next_step.decide(p))
-        three = two + [{"body": "Verdict: CHANGES P1", "createdAt": "2026-01-01T04:00:00Z"}]
-        self.assertTrue(next_step.decide(pr(labels=[{"name": "risk:medium"}], comments=three)).startswith("NEEDS_YURI"))
+        self.assertIn("review mode closing delta (abc1234..", next_step.decide(p))
+        two = one + [{"body": "Verdict: CHANGES P1", "createdAt": "2026-01-01T04:00:00Z"}]
+        self.assertTrue(next_step.decide(pr(labels=[{"name": "risk:medium"}], comments=two)).startswith("NEEDS_YURI"))
+
+    def test_ready_puts_every_mergeable_pr_on_one_card(self):
+        prs = {"o/a": [{"number": 1}, {"number": 2}, {"number": 3, "draft": True}], "o/b": [{"number": 7}]}
+        answers = {("1", "o/a"): "ACTION: gh api -X PUT repos/o/a/pulls/1/merge", ("2", "o/a"): "WAIT: CI running on PR #2.",
+                   ("7", "o/b"): "ACTION: gh api -X PUT repos/o/b/pulls/7/merge"}
+        orig = (next_step.gh_api, next_step.gh_pr, next_step.decide)
+        next_step.gh_api = lambda path: prs[path.split("/pulls")[0].removeprefix("repos/")]
+        next_step.gh_pr = lambda n, repo: (n, repo)
+        next_step.decide = lambda key: answers[key]
+        try:
+            out = next_step.ready(["o/a", "o/b"])
+        finally:
+            next_step.gh_api, next_step.gh_pr, next_step.decide = orig
+        self.assertIn("Смержить a#1 и b#7?", out)
+        self.assertIn("o/a#2: WAIT", out)
+        self.assertNotIn("#3", out)
 
     def test_done_contract_is_part_of_the_form(self):
         out = next_step.decide(pr(body=FORM.replace("## Done contract", "## Done")))
@@ -157,7 +173,7 @@ class NextStep(unittest.TestCase):
     def test_second_round_is_delta(self):
         reviews = [{"body": "Verdict: CHANGES\n- **P1** x", "submittedAt": "2026-01-01T09:00:00Z", "commit": "0ld5ha1"}]
         out = next_step.decide(pr(reviews=reviews))  # the fix commit is newer than the CHANGES verdict
-        self.assertIn("review mode delta (0ld5ha1..", out)
+        self.assertIn("review mode closing delta (0ld5ha1..", out)
 
     def test_low_risk_p2_only_fixes_merge_without_rereview(self):
         reviews = [{"body": "Verdict: CHANGES\n- **P2** a.py:3 rename", "submittedAt": "2026-01-01T09:00:00Z"}]
@@ -165,18 +181,18 @@ class NextStep(unittest.TestCase):
 
     def test_low_risk_p1_fixes_get_delta_review(self):
         reviews = [{"body": "Verdict: CHANGES\n- **P1** a.py:3 breaks §2.4", "submittedAt": "2026-01-01T09:00:00Z"}]
-        self.assertIn("review mode delta", next_step.decide(pr(reviews=reviews)))
+        self.assertIn("review mode closing delta", next_step.decide(pr(reviews=reviews)))
 
     def test_any_p1_mention_forces_delta_review(self):
         for text in ["**P1: breaks §2.4**", "P1: breaks §2.4", "**P1:** breaks", "1. P1 breaks"]:
             reviews = [{"body": f"Verdict: CHANGES\n{text}", "submittedAt": "2026-01-01T09:00:00Z"}]
-            self.assertIn("review mode delta", next_step.decide(pr(reviews=reviews)), text)
+            self.assertIn("review mode closing delta", next_step.decide(pr(reviews=reviews)), text)
 
     def test_medium_risk_fixes_always_get_delta_review(self):
         reviews = [{"body": "Verdict: CHANGES\n- **P2** x", "submittedAt": "2026-01-01T09:00:00Z"}]
         body = FORM.replace("Risk: low", "Risk: medium")
         out = next_step.decide(pr(reviews=reviews, labels=[{"name": "risk:medium"}], body=body))
-        self.assertIn("review mode delta", out)
+        self.assertIn("review mode closing delta", out)
 
     def test_merge_and_branch_delete_are_separate(self):
         reviews = [{"body": "Verdict: APPROVE", "submittedAt": "2026-01-01T11:00:00Z"}]

@@ -12,9 +12,13 @@ Zones:
                                      removes, retires or rewords THAT scenario, as
                                      `S002-A12  # parked: superseded by spec 004 §2.3`: a spec change never
                                      waits for a QA rewrite; G4 waits until QA rewrote it (ADR 0007 D6)
+  bugs     qa/known-bugs.txt         QA PRs add or remove lines; any other PR may only delete lines:
+                                     the fix PR deletes its bug, which turns the @bugN test into one
+                                     that must pass (ADR 0008)
   tools    other qa/**, .github/workflows/qa*   only `qa-tooling` PRs, never together with tests
 Every PR, whatever its labels:
   - files under qa/acceptance/ import only @playwright/test, node:*, qa/ helpers and shared/;
+  - no added `test.fail` in qa/acceptance/: a known bug is `@bugN` + qa/known-bugs.txt, so its fix is one PR;
   - no added line of code (.ts/.tsx/.js/.mjs/.cjs/.py) outside qa/ hides code from mutation testing or lets test code detect a mutant: `Stryker disable`,
     a `pragma:` comment with `no mutate` (mutmut reads it anywhere in the comment), MUTANT_UNDER_TEST, __mutmut, __stryker__, STRYKER_.
 
@@ -28,6 +32,7 @@ from pathlib import Path
 
 TESTS = "qa/acceptance/"
 PENDING = "qa/pending.txt"
+KNOWN = "qa/known-bugs.txt"
 TOOLS = ("qa/", ".github/workflows/qa")
 IMPORT = re.compile(r"""(?:^|\n)\s*(?:import|export)\b[^;'"]*?from\s*["']([^"']+)["']|\bimport\(\s*["']([^"']+)["']\s*\)|\brequire\(\s*["']([^"']+)["']\s*\)""")
 ALLOWED_IMPORT = re.compile(r"^(@playwright/test$|node:|\./|\.\./(?!\.\./)|\.\./\.\./shared/)")
@@ -60,6 +65,8 @@ def zone(f: str) -> str:
         return "tests"
     if f == PENDING:
         return "pending"
+    if f == KNOWN:
+        return "bugs"
     if f.startswith(TOOLS):
         return "tools"
     return "product"
@@ -71,7 +78,7 @@ def problems(files: list[str], labels: set[str], pending_only_deleted: bool) -> 
         z = zone(f)
         if "qa" in labels:  # the QA thread: tests and pending only
             if z in ("product", "tools"):
-                out.append(f"QA PR changes {f}: QA PRs change only qa/acceptance/ and qa/pending.txt")
+                out.append(f"QA PR changes {f}: QA PRs change only qa/acceptance/, qa/pending.txt and qa/known-bugs.txt")
         elif z == "tests":
             out.append(f"{f} is a QA test: only a QA PR (label qa) may change it; ask the orchestrator")
         elif z == "pending" and not pending_only_deleted:
@@ -139,6 +146,20 @@ def pending_additions(added: list[str], changed: set[str]) -> list[str]:
     return out
 
 
+def known_bug_additions(added: list[str]) -> list[str]:
+    """Only QA lists a bug as known (expected to fail); anyone else adding a line would switch a test off."""
+    return [f"{KNOWN}: {ln.strip()!r}: only a QA PR may list a known bug; a fix PR only deletes lines"
+            for ln in added if ln.split("#")[0].strip()]
+
+
+FAIL_MARK = re.compile(r"\btest\.fail\b")
+
+
+def fail_mark_problems(lines: list[tuple[str, str]]) -> list[str]:
+    return [f"{f} adds `test.fail`: tag the test @bug<N> and list N in {KNOWN} instead, so the fix PR needs no QA PR (ADR 0008)"
+            for f, ln in lines if f.startswith(TESTS) and FAIL_MARK.search(ln)]
+
+
 def flip_problems(files: list[str], root: Path) -> list[str]:
     """flip_check.py works on a throwaway *.flip.qa.ts copy; one in the tree means a flip was left behind."""
     return [f"{f} is a flip_check.py copy: delete it (flips never get committed)"
@@ -177,7 +198,10 @@ def main() -> None:
     # when it changes that scenario's spec (pending_additions); anything else is refused.
     added_pending = [ln for _, ln in added_lines(a.base, PENDING)] if PENDING in files else []
     parked = [] if "qa" in labels else pending_additions(added_pending, changed_scenarios(a.base, files))
-    found = problems(files, labels, True) + parked + flip_problems(files, Path(".")) + import_problems(Path(".")) + disable_problems(added_lines(a.base))
+    added_known = [ln for _, ln in added_lines(a.base, KNOWN)] if KNOWN in files else []
+    bugs = [] if "qa" in labels else known_bug_additions(added_known)
+    all_added = added_lines(a.base)
+    found = problems(files, labels, True) + parked + bugs + fail_mark_problems(all_added) + flip_problems(files, Path(".")) + import_problems(Path(".")) + disable_problems(all_added)
     for p in found:
         print(f"ERROR {p}")
     print(f"guard: {len(files)} changed files, labels {sorted(labels) or '-'}, {len(found)} problems")

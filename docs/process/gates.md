@@ -21,6 +21,8 @@ Yuri never merges, reviews or comments on PRs. For every gate there is one decis
 
 **The card names the action and every PR** (ADR 0006 D1). Auto mode lets a merge through only when Yuri's own words name that exact action, so a card that says only "ready, merge?" makes him tap twice. Print the card with `python factory/scripts/next_step.py card <owner/repo#N> [...] [--gate G3|G4]`: the question and the yes option name the PRs. When the PRs of one decision live in several threads, one thread owns all of them: it posts the card and merges each on green CI after the yes. The same applies to a process PR whose merge auto mode blocks: one card for every PR about to merge, never one card per retry.
 
+**One card per product per round** (ADR 0008 D2). Merges between gates do not get a card each: when a PR is approved and green, the merging thread waits for the round to end (the spec's lanes, the QA PR and the fixes that go with them), then runs `python factory/scripts/next_step.py ready <owner/repo> [...]` and posts the one card it prints for every PR that is ready. A PR that another thread is blocked on goes out at once, on a card that also takes everything else ready by then. A gate card (G3, G4) takes the ready PRs of its product too.
+
 After a yes, the same thread merges the PR (squash) and, for G3, first comments on the PR `G3 approved by Yuri in chat: <link to his answer>` so `next_step.py` can see it. Several gates that are ready together in one thread may share one card; gates in different threads get one card each.
 
 ## Status rides with the work

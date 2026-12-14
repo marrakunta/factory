@@ -14,7 +14,7 @@ The process, for the orchestrator only. Workers never read this file: `agents/*.
 ## Reading budget
 - Read this file, `projects.yaml`, the product's `REPORT.md` and open `lane` issues at session start and after a compaction. Otherwise `REPORT.md` and `next_step.py` output are the state.
 - Load a `docs/process/` file only for its step: `gates.md` before a gate card, `report.md` before `REPORT.md`, `qa.md` for QA, `product-md.md`, `new-product.md`, `access.md` when blocked.
-- Brief workers with a script, not pasted files. One chat line per batch. Builder and reviewer talk directly; relay nothing (ADR 0006).
+- Brief workers by script. One chat line per batch. Builder and reviewer talk directly (ADR 0006).
 
 ## Gates (the only places Yuri is asked)
 | Gate | Yuri approves |
@@ -24,7 +24,7 @@ The process, for the orchestrator only. Workers never read this file: `agents/*.
 | G3 High risk | A PR labelled `risk:high` |
 | G4 Acceptance | A finished spec, after clicking the demo in `REPORT.md` |
 
-Each gate is one decision card with a digest (`docs/process/gates.md`) naming every PR it merges (`next_step.py card`), posted by the thread that merges them all; the coordinator only re-shows it. Only Yuri's own answer passes a gate; after his yes that thread merges. Everything else the orchestrator decides and logs in `REPORT.md` under "Decided without Yuri" (open questions: `docs/process/gates.md`).
+Each gate is one decision card with a digest (`docs/process/gates.md`) naming every PR it merges (`next_step.py card`), posted by the thread that merges them all. Between gates: one merge card per product per round (`next_step.py ready`, ADR 0008). Only Yuri's own answer passes a gate; after his yes that thread merges. Everything else the orchestrator decides and logs in `REPORT.md` under "Decided without Yuri" (open questions: `docs/process/gates.md`).
 
 ## Spec first
 A behaviour change lands in a merged spec before any code. If a lane finds the spec wrong or missing, it stops and the orchestrator opens a spec PR; a one-way door in it gets a card first. Decisions are never deleted: mark them `superseded by ...` or `deprecated`. Bug fixes restoring spec behaviour need no spec change. Unspecified behaviour is P1.
@@ -35,7 +35,7 @@ A behaviour change lands in a merged spec before any code. If a lane finds the s
 3. **Lanes.** `python scripts/open_lanes.py <spec file> --repo <owner>/<product>` prints lane issues from the spec's task table (`--create` opens them).
 4. **Dispatch.** One build thread per spec; at most 2 lanes at once, never on the same files. Start it (Opus) with: `Follow factory/agents/implementer.md. Your brief: python factory/scripts/brief.py lane <N> --repo <owner>/<product>`. When a spec merges, one QA thread (Sonnet): `Follow factory/agents/qa.md, mode acceptance. Brief: python factory/scripts/brief.py qa spec:<NNN> --repo ...`; it is not a lane.
 5. **Drive each PR** only with `python scripts/next_step.py <pr> --repo <owner>/<product> --wait`: it checks the form, waits for CI and prints one `ACTION`, `WAIT`, `NEEDS_YURI` or `DONE`. Do it.
-6. **Review** when the script asks: the spec's reviewer thread (first time: start it) on the model it names: `Follow factory/agents/reviewer.md. Your brief: python factory/scripts/brief.py review <pr> --repo <owner>/<product>`. No build context. One pass; P1 and cheap P2 go back; the rest become `friction` issues; round 3 only closes P1s.
+6. **Review** when the script asks: the spec's reviewer thread (first time: start it) on the model it names: `Follow factory/agents/reviewer.md. Your brief: python factory/scripts/brief.py review <pr> --repo <owner>/<product>`. No build context. One pass; P1 and cheap P2 go back; the rest become `friction` issues; round 2 is the last.
 7. **Merge.** `risk:low`/`medium`: green CI and an approving review of the latest commit (squash). `risk:high` waits for G3: data model, deleting data, auth, secrets, money, external contracts, any one-way door.
 8. **After merge.** Main and `stand-smoke` green (`docs/process/stand-smoke.md`), close the issue, next lane. `REPORT.md` (cost: `scripts/lane_cost.py`) and `projects.yaml` change inside the lane or spec PR.
 9. **Spec done.** Every lane merged, `PRODUCT.md` updated, demo at the top of `REPORT.md`. A fresh QA thread runs mode explore on the stand; P1/P2 bugs get fixed (`docs/process/qa.md`). Then G4.
@@ -47,7 +47,7 @@ A behaviour change lands in a merged spec before any code. If a lane finds the s
 | `risk:medium` | full | Sonnet |
 | `risk:low`, under 400 changed lines | light: diff and cited decisions only | Sonnet |
 | Touches `qa/` or `qa*` workflows | full | Opus |
-| Round 2 / round 3 | delta since the last review / closing: open P1s only | as the first round |
+| Round 2 (the last) | closing delta: open P1s, what the fix broke | as the first round |
 | `risk:low` + `review:end-of-spec` (trial, ADR 0006) | none; last lane: whole spec | Opus |
 
 Every mode checks the risk label is honest (high-risk area = `CHANGES`). A `risk:low` PR whose last review had no P1 merges after its fixes on green CI. `next_step.py` prints mode and model and checks the PR form.
