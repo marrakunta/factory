@@ -6,6 +6,12 @@ export default defineConfig({
   testMatch: "*.stand.ts",
   retries: 2,
   reporter: "list",
-  use: { baseURL: process.env.STAND_URL, trace: "off", screenshot: "only-on-failure" },
+  use: {
+    baseURL: process.env.STAND_URL,
+    trace: "off",
+    screenshot: "only-on-failure",
+    // Thread sandboxes reach the stand only through their proxy; Actions has none.
+    proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY } : undefined,
+  },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
 });

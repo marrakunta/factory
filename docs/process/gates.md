@@ -22,7 +22,9 @@ Yuri never merges, reviews or comments on PRs. For every gate there is one decis
 After a yes, the same thread merges the PR (squash) and, for G3, first comments on the PR `G3 approved by Yuri in chat: <link to his answer>` so `next_step.py` can see it. Several gates that are ready together in one thread may share one card; gates in different threads get one card each.
 
 ## Status rides with the work
-There are no status-only PRs: nobody can merge them without Yuri, and neither threads nor the coordinator can push main directly. `REPORT.md` and `projects.yaml` changes go inside the lane or spec PR they describe. The G4 record (spec `Done`, "Accepted by Yuri" in `REPORT.md`, `projects.yaml`) goes in the last lane's PR before G4 as "pending acceptance", and the lane thread flips it to accepted in a follow-up commit or PR it merges right after Yuri's yes on its own card.
+There are no status-only PRs: nobody can merge them without Yuri, and neither threads nor the coordinator can push main directly. `REPORT.md` and `projects.yaml` changes go inside the lane or spec PR they describe. G4 is the one exception, in two steps:
+1. The last lane's PR carries only "pending acceptance" (spec status and `REPORT.md`); it is reviewed and merged like any lane PR, before the G4 card.
+2. After Yuri's yes on the lane thread's own G4 card, that thread records "Done / Accepted by Yuri" (spec status, `REPORT.md`, `projects.yaml`) in one follow-up PR and merges it on green CI. Yuri's yes is its approval: it gets no review and is the only allowed status-only PR.
 
 ## Gate digest
 A digest, not a document. In Russian, short, at most about 8 lines:

@@ -13,8 +13,9 @@ Four frictions on 2026-12-14 (unfold specs 003-004, sc-radio spec 001):
 
 ## Decisions
 - **D1.** A gate card is posted by the thread that will merge on the yes (lane thread for G3 and G4, spec thread for G1 and G2). The coordinator only re-shows it in chat.
-- **D2.** No status-only PRs. `REPORT.md` and `projects.yaml` changes ride in the lane or spec PR they describe; the G4 acceptance record is a follow-up the lane thread merges after Yuri's yes on its own card. Supersedes the `[skip ci]` status commits of ADR 0003 D4.
+- **D2.** No status-only PRs. `REPORT.md` and `projects.yaml` changes ride in the lane or spec PR they describe; the last lane PR carries only "pending acceptance"; after Yuri's yes on the lane thread's own G4 card, that thread merges one follow-up PR with "Done / Accepted by Yuri", exempt from review and the only allowed status-only PR. Supersedes the `[skip ci]` status commits of ADR 0003 D4.
 - **D3.** Product repos run `stand-smoke` (GitHub Actions) after each Railway deploy of main: health plus first screen, in Playwright, against the stand. The two stand hosts are also on the cloud environment allowlist, so threads click through the stand before a G3 or G4 card.
+- **D3a.** G3 shows Yuri PR screenshots, not a Railway PR preview: PR environments are off to save money (Yuri, 2026-12-14). The live stand is checked after merge by `stand-smoke`.
 - **D4.** The spec template has a door checklist and a `Door:` header line; `scripts/door_check.py` flags unmarked decisions that touch data model, deletion, auth or secrets, money or external contracts. `next_step.py` runs it on spec PRs before review.
 
 ## Options considered
