@@ -1,0 +1,3 @@
+# Scenarios whose QA test exists but whose lane has not merged yet, one per line (S001-A16).
+# The implementer's PR deletes the lines of the scenarios it implements; nothing else here
+# may change outside a QA PR (qa/tools/guard.py).

@@ -31,6 +31,7 @@ import door_check  # noqa: E402
 MAX_REVIEW_ROUNDS = 4
 LIGHT_REVIEW_MAX_LINES = 400  # risk:low PRs at or under this many changed lines get a light review
 WAIT_POLL_SECONDS = 30
+QA_PATHS = ("qa/", ".github/workflows/qa")  # docs/process/qa.md: QA-owned files get a full Opus review
 LANE_FORM_HEADINGS = ["## Intent", "## Spec coverage", "## Risk and door", "## Verification"]
 
 
@@ -57,6 +58,52 @@ def gh_list(path: str) -> list:
         page += 1
 
 
+def touches_qa(files: list[dict]) -> bool:
+    """A PR that changes QA tests or tools. Deleting lines from qa/pending.txt (every lane does) does not count."""
+    for f in files:
+        name = f["filename"]
+        if name == "qa/pending.txt" and not f.get("additions"):
+            continue
+        if name.startswith(QA_PATHS):
+            return True
+    return False
+
+
+def qa_coverage(base: str, sha: str, text: str) -> list[str]:
+    """Scenarios of the specs a last-lane PR names that lack a live QA test at its head (docs/process/qa.md).
+
+    The last lane updates PRODUCT.md and sets the spec to pending acceptance; G4 needs 100% live QA
+    coverage. Runs here, in factory, so nothing the implementer edits can switch it off.
+    """
+    import base64
+    import tempfile
+    tools = Path(__file__).resolve().parent.parent / "templates" / "qa" / "tools"
+    sys.path.insert(0, str(tools))
+    import trace as qa_trace  # noqa: E402  (factory's own copy of the product's tool)
+    specs = sorted(set(re.findall(r"\b[Ss]pec:?\s*(\d{3})\b", text)))
+    if not specs:
+        return []
+    root = Path(tempfile.mkdtemp())
+
+    def fetch(path: str) -> None:
+        try:
+            item = gh_api(f"{base}/contents/{path}?ref={sha}")
+        except subprocess.CalledProcessError:
+            return
+        for entry in item if isinstance(item, list) else [item]:
+            if entry["type"] == "dir":
+                fetch(entry["path"])
+            elif entry["type"] == "file":
+                data = gh_api(f"{base}/contents/{entry['path']}?ref={sha}")
+                (root / entry["path"]).parent.mkdir(parents=True, exist_ok=True)
+                (root / entry["path"]).write_bytes(base64.b64decode(data["content"]))
+
+    for path in ("specs", "qa/acceptance", "qa/pending.txt"):
+        fetch(path)
+    rows, errors = qa_trace.report(root, specs)
+    return [f"{r['id']} {r['state']}" for r in rows if r["state"] != "live"] + errors
+
+
 def gh_pr(number: str, repo: str | None = None) -> dict:
     """Fetch a PR over REST and return it in the shape decide() expects."""
     base = f"repos/{repo}" if repo else "repos/{owner}/{repo}"  # gh fills these from the git remote
@@ -80,6 +127,7 @@ def gh_pr(number: str, repo: str | None = None) -> dict:
     reviews = [{"body": r.get("body"), "submittedAt": r.get("submitted_at"), "commit": r.get("commit_id")}
                for r in gh_list(f"{base}/pulls/{number}/reviews")]
 
+    files = gh_list(f"{base}/pulls/{number}/files")
     door_problems = []
     if (pr.get("title") or "").startswith("Spec ") and not pr.get("merged_at"):
         door_problems = spec_door_problems(base, number, sha)
@@ -105,6 +153,9 @@ def gh_pr(number: str, repo: str | None = None) -> dict:
         "changedLines": (pr.get("additions") or 0) + (pr.get("deletions") or 0),
         "repo": base.removeprefix("repos/"),
         "doorProblems": door_problems,
+        "touchesQa": touches_qa(files),
+        "qaCoverage": qa_coverage(base, sha, pr.get("title", "") + "\n" + (pr.get("body") or ""))
+                      if any(f["filename"] == "PRODUCT.md" for f in files) and not pr.get("merged_at") else [],
     }
 
 
@@ -245,11 +296,12 @@ def fixes_need_no_rereview(pr: dict) -> bool:
 def review_plan(pr: dict, earlier_verdicts: int) -> tuple[str, str]:
     """(mode, model) for the next review round. See fleet.md, 'Review by risk'."""
     risk = risk_of(pr)
-    model = "opus" if is_spec_pr(pr) or risk == "high" else "sonnet"
+    qa = pr.get("touchesQa", False)  # tests and tools that judge other PRs: a weak one hides every later bug
+    model = "opus" if is_spec_pr(pr) or risk == "high" or qa else "sonnet"
     if earlier_verdicts:
         sha = last_reviewed_sha(pr)
         return (f"delta ({sha}..{pr.get('headSha', 'HEAD')[:12]})" if sha else "delta (since the last review)"), model
-    if risk == "low" and not is_spec_pr(pr) and pr.get("changedLines", 0) <= LIGHT_REVIEW_MAX_LINES:
+    if risk == "low" and not is_spec_pr(pr) and not qa and pr.get("changedLines", 0) <= LIGHT_REVIEW_MAX_LINES:
         return "light", model
     return "full", model
 
@@ -280,6 +332,12 @@ def decide(pr: dict) -> str:
         return f"WAIT: CI running on PR #{n}. Run again in 2-5 minutes."
     if ci == "failed":
         return f"ACTION: send to the thread that opened the PR (the lane's implementer thread for a lane): fix failing checks on PR #{n}: {', '.join(failing)}."
+
+    if pr.get("qaCoverage"):
+        return (f"ACTION: PR #{n} is a spec's last lane (it changes PRODUCT.md) but these scenarios have no live QA test: "
+                + ", ".join(pr["qaCoverage"])
+                + ". Pending ones: the lane deletes them from qa/pending.txt and makes the QA tests pass. Missing ones: "
+                "send them to the spec's QA thread. No review round and no G4 until this list is empty.")
 
     head_time = last_commit_time(pr)
     all_verdicts = verdicts(pr)

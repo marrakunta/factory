@@ -34,6 +34,7 @@ A digest, not a document. In Russian, short, at most about 8 lines:
 4. **Цена ошибки** - one-way or two-way door, in plain words.
 5. Links: the PR, and `PRODUCT.md` for G4. The full text only if Yuri asks.
 6. **Решил сам** (G4) - the defaults the orchestrator picked for this spec, and any two-way spec changes lanes made, one short line each, so Yuri can ask to change any.
-7. **Посмотреть** - a link to click and what to press, when the gate touches something visible. How to get it for each gate: `skills/preview.md`.
+7. **Качество** (G4) - one line: сценарии с независимыми тестами N/M, мутационный счёт X%, баги QA до приёмки (P1/P2/P3), открытые баги. From `docs/process/qa.md`; no G4 card while a P1/P2 bug is open or a scenario has no live QA test.
+8. **Посмотреть** - a link to click and what to press, when the gate touches something visible. How to get it for each gate: `skills/preview.md`.
 
 No code, file names or jargon in lines 1-4. One question per card; several gates that are ready together may share a card only if each still gets its own line 1-3.

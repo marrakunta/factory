@@ -27,6 +27,15 @@ Numbered, one behaviour or technical choice each. Numbers never change and nothi
 - **A1** (§2.1) WHEN ... THEN the system SHALL ...
 - **A2** (§2.2) WHEN ... THEN the system SHALL ...
 
+## 3b. Test strategy
+Short; reviewed with the spec (`factory/docs/process/qa.md`).
+- **Risks** (most costly first): R1 ... → A1, A2
+- **Levels**: per risk, the cheapest level that proves it: unit / contract / e2e / real third party (Actions) / exploratory.
+- **Test data**: fixtures, fakes, real data and who owns it.
+- **Environments**: local, CI, dev stand, real third party; what cannot be reached from where.
+- **Exploratory charters** (before G4): `Explore <area> with <resources> to discover <risks>`.
+- **Not tested, and why**:
+
 ## 4. Primitives touched
 | Primitive | Reused, extended or new | Why |
 |---|---|---|

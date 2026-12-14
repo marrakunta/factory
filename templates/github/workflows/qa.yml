@@ -1,0 +1,93 @@
+# Independent QA checks (factory docs/process/qa.md). Owned by QA: lane PRs cannot change
+# this file (qa-guard.yml runs qa/tools/guard.py from the base branch).
+# Copy from factory/templates/github/workflows/qa.yml.
+name: qa
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: qa-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  WORKDIR: "{{WORKDIR}}"
+
+jobs:
+  trace:
+    name: qa-trace
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Every acceptance scenario has a QA-owned test (strict for specs marked pending acceptance or done)
+        working-directory: ${{ env.WORKDIR }}
+        run: python3 qa/tools/trace.py --markdown | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: No tests that cannot fail (changed test files)
+        if: github.event_name == 'pull_request'
+        working-directory: ${{ env.WORKDIR }}
+        run: python3 qa/tools/test_smells.py --base origin/${{ github.base_ref }}
+
+  acceptance:
+    name: qa-acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ${{ env.WORKDIR }}/package-lock.json
+      - working-directory: ${{ env.WORKDIR }}
+        run: npm ci && npx playwright install --with-deps chromium && npm run build
+      - name: QA acceptance tests (pending scenarios skipped)
+        working-directory: ${{ env.WORKDIR }}
+        # Zero tests may pass only while no scenario is live yet (everything pending or not written).
+        run: |
+          if [ "$(python3 qa/tools/trace.py --live-count)" -gt 0 ]; then
+            npx playwright test -c qa/playwright.qa.config.ts
+          else
+            npx playwright test -c qa/playwright.qa.config.ts --pass-with-no-tests
+          fi
+        env:
+          CI: "true"
+
+  mutation:
+    name: qa-mutation
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ${{ env.WORKDIR }}/package-lock.json
+      - working-directory: ${{ env.WORKDIR }}
+        run: npm ci
+      - name: Mutation score of changed logic files (threshold in qa/mutation.json)
+        working-directory: ${{ env.WORKDIR }}
+        run: |
+          set +e
+          python3 qa/tools/mutate_changed.py --base origin/${{ github.base_ref }} > mutation.log 2>&1
+          rc=$?
+          cat mutation.log
+          echo "### $(grep -E 'Mutation score|mutation: no' mutation.log | tail -1)" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutation-report
+          path: ${{ env.WORKDIR }}/reports/mutation/
+          if-no-files-found: ignore

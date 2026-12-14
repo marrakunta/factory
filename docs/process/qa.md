@@ -1,0 +1,57 @@
+# QA: independent, honest testing
+
+Read when writing a spec's test strategy, dispatching a QA thread, or preparing G4. Why (Yuri, 2026-12-14): tests written by the agent that wrote the code tend to be green by design. Quality must be judged by someone who did not build it, and by checks that a weak test cannot pass.
+
+## Four layers
+| Layer | Who | When | What it proves |
+|---|---|---|---|
+| 1. Test strategy | spec author, reviewed with the spec | spec PR | risks, levels, tools, test data and environments are chosen before code |
+| 2. Acceptance tests | one QA thread per spec (Sonnet), never the implementer | right after the spec merges, before or alongside the lanes | every acceptance scenario holds, black-box |
+| 3. Test-quality checks | CI (`qa` workflow) | every PR | the implementer's own tests can fail: mutation score, no tautologies, full traceability |
+| 4. Exploratory session | a fresh QA thread (Sonnet) | after the last lane deploys, before G4 | what nobody scripted: charters on the live stand, screenshots, bug list |
+
+The implementer still writes unit and e2e tests (fast feedback, design). They no longer count as acceptance evidence.
+
+## 1. Test strategy in the spec (§3b)
+Every spec has `## 3b. Test strategy` (template in `templates/spec-template.md`), short:
+- **Risks**: the 3-6 ways this feature most likely fails for the user, most costly first. Each names the scenarios that cover it.
+- **Levels**: per risk, the cheapest level that proves it: unit (logic), contract/API, e2e (browser), real-integration (real third party, in Actions), exploratory.
+- **Test data**: fixtures, fakes and real data (e.g. public tracks), and who owns them.
+- **Environments**: local `make verify`, CI, the dev stand, a real third party; what cannot be reached from where (`docs/process/access.md`).
+- **Automated vs exploratory**: which scenarios only a human-like session can judge (look, feel, sound), and the charters for them.
+- **Not tested, and why**.
+The spec reviewer checks §3b like any section: a scenario with no level, or a risk with no scenario, is P1.
+
+## 2. Acceptance tests by QA (separation of duties)
+- Dispatch: when a spec merges, the orchestrator starts one QA thread for the whole spec: `Follow factory/agents/qa.md, mode acceptance. Your brief: python factory/scripts/brief.py qa spec:<NNN> --repo <owner>/<product>`. The brief holds only the scenarios, the decisions they cite and §3b. The code does not exist yet, so the tests are written test-first; the lanes run in parallel. A spec change later goes to the same QA thread by message. (`brief.py qa <lane issue>` exists for a very large spec split across QA threads.)
+- QA writes `qa/acceptance/*.qa.ts`, one or more tests per scenario, the tag `@S<spec>-<A id>` in the test title. Black-box: browser, HTTP, WebSocket; imports only `@playwright/test`, `node:*`, `qa/` helpers and `shared/` (checked by `guard.py`).
+- QA proves each test can fail without reading code: while its lane is unmerged, `QA_ONLY_PENDING=1 npx playwright test -c qa/playwright.qa.config.ts` must show it red. For an already-built scenario (a backfill), QA temporarily flips the expected value in its own test and sees red, then restores it.
+- QA opens a PR labelled `qa` that adds the tests and lists their scenarios in `qa/pending.txt`, so main stays green before the code exists. Full review on Opus (`next_step.py` routes every PR that touches `qa/` there): a QA test that can pass without the feature is the very failure this process exists to stop.
+- The lane PR deletes its scenarios from `qa/pending.txt`, which switches the QA tests on in its own CI. That is the only edit an implementer may make under `qa/`.
+- A QA test that fails is a bug in the lane until shown otherwise. If the implementer believes the test misreads the spec, they say so in their PR; the orchestrator sends it to the QA thread (test wrong) or opens a spec PR (spec unclear). The implementer never edits or skips it.
+
+## 3. Test-quality checks in CI (every PR)
+- `qa-guard` (`qa-guard.yml`, `pull_request_target`): runs `guard.py` and the workflow **from the base branch**, the PR only as data, so a PR cannot weaken the check that judges it. Zones: `qa/acceptance/` only in `qa` PRs; `qa/pending.txt` additions only in `qa` PRs (others may only delete lines); other `qa/**` and `qa*` workflows only in `qa-tooling` PRs, never together with tests. Every PR: black-box imports in `qa/acceptance/`, no added `Stryker disable` outside `qa/`. Labels are the author's claim, not proof: the reviewer checks the file list against the label.
+- `qa-trace`: `trace.py` maps each scenario to QA test titles (not comments, not skipped tests): live, pending, missing. The G4 condition is checked from factory, where no implementer can edit it: `next_step.py` treats a PR that changes `PRODUCT.md` as a spec's last lane, reads the spec and `qa/` at the PR head, and gives no review (so no merge, no G4) while any scenario of the specs it names is pending or missing.
+- `test_smells.py` on changed test files: no assertion, tautologies (`expect(true)`, `expect(x).toBe(x)`), snapshot-only, unexplained skips are errors; weak-only assertions, sleeps and over-mocking are warnings for the reviewer.
+- `qa-mutation`: Stryker mutates only the logic files the PR changed (`qa/mutation.json`) and runs the unit tests against each mutant. Fails below `break` in total (start 60%) or below `file_floor` for any one file (40%). It lists changed source files that no glob covers, so logic cannot hide outside the globs. Surviving mutants are in the report: the reviewer reads them as "this line has no real test".
+- `qa-acceptance`: the QA tests that are live.
+- Real integrations a sandbox cannot reach (SoundCloud) run in Actions on a schedule and on demand (`qa-real-sc`), with results as check annotations a thread reads over REST.
+
+## 4. Exploratory session before G4
+After the last lane merges, deploys and `stand-smoke` is green, the orchestrator starts a fresh QA thread: `Follow factory/agents/qa.md, mode explore. Spec NNN, stand <url>`. It runs 2-4 charters from §3b plus the G4 demo, 60 minutes total, on the live stand with Playwright (and the built-in browser for real audio), saves screenshots to the project files, and files each bug as an issue labelled `bug` with severity. P1/P2 bugs become fix lanes (with a QA regression test) before the G4 card; P3 go to the digest. This replaces the implementer's own QA pass (factory#15).
+
+## Quality metrics (REPORT.md "Качество", G4 digest "Качество")
+- **Criteria coverage**: QA-owned live tests / scenarios of the spec (`trace.py`). Target 100% at G4.
+- **Mutation score** of code changed by the spec's lanes (from each lane's `qa-mutation` annotation). Target ≥ 70%.
+- **Bugs found by QA** before G4, by severity.
+- **Escaped defects**: bugs Yuri finds at or after G4 (issues labelled `bug` + `escaped`). The number that matters most; target 0.
+
+## Cost (ADR 0005)
+Counted in worker threads for a 3-lane spec (SC Radio spec 001: 1 spec review, 3 implementers, about 5 review rounds = about 9 threads, mostly Opus):
+| Variant | Extra threads per spec | Extra in % of threads | Independence |
+|---|---|---|---|
+| QA thread per lane, each with its own review | +3 QA, +3 reviews, +1 explore = +7 | about +75% | high |
+| **One QA thread per spec (default)** | +1 QA, +1 review, +1 explore = +3, plus fix rounds and test-vs-spec disputes | +33% to +50% (QA and explore on Sonnet) | highest: tests written before code exists |
+| QA only for `risk:medium`/`high` lanes | +0 to +3 | 0-33% | partial: low-risk lanes judged by their own tests |
+CI minutes: mutation runs only on PRs that change logic files and only on those files (the whole SC Radio logic took 5 min on 4 cores; a lane is usually 1-3 files, about 1-3 min). Opus only for reviews of `qa/` PRs and if a QA thread fails twice on one scenario.
