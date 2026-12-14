@@ -7,6 +7,7 @@
 - UI changes: attach screenshots (and a short video for flows) to the PR.
 
 ## Map
+- How the product works now, for Yuri: `PRODUCT.md` (one page, Russian). The last lane of each spec updates it.
 - Why things are the way they are: `docs/adr/` (accepted decisions win over your preferences).
 - What to build: `specs/` (numbered decisions and behaviours; cite them in code as `// spec 001 §2.3`).
 - Building blocks that exist: `docs/primitives.yaml`. Extend or reuse before adding new ones.
@@ -16,4 +17,5 @@
 ## Hard rules
 - Done = merged to main with green CI. Never mark anything done before that.
 - No secrets in code, logs or prompts. Never read or edit `.env*` files.
+- Spec first, then code: build only behaviour a merged spec describes. Never delete a decision; mark it `superseded by` or `deprecated`.
 - One-way-door changes (data model, deletions, auth, money, external contracts) wait for Yuri.

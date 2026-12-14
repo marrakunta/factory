@@ -23,6 +23,7 @@ flowchart LR
 <!-- None | Done in this PR: ... | Later: open an issue saying when it can be deleted -->
 
 ## Verification
+- [ ] Every behaviour change is already in a merged spec (spec first, then code)
 - [ ] `make verify` green
 - [ ] Each acceptance scenario above has a test or a recorded demo
 - [ ] Clicked through every user-visible change; screenshots or short video attached

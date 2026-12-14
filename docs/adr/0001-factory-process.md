@@ -9,7 +9,7 @@ Until now the loop was manual: plan in a chat, paste a task into Claude Code, pa
 
 ## Decisions
 - **D1.** The process lives in its own repo, `factory`; each product has its own repo. `fleet.md` is the single source of truth for the process.
-- **D2.** The orchestrator is Claude in the chat of a "Factory" project, with the factory and product repos attached. Workers are fresh subagents per lane, each in its own worktree. Claude Code on Yuri's Mac is used for machine-bound steps (creating repos, local runs).
+- **D2.** _Superseded by ADR 0002 D1._ The orchestrator is Claude in the chat of a "Factory" project, with the factory and product repos attached. Workers are fresh subagents per lane, each in its own worktree. Claude Code on Yuri's Mac is used for machine-bound steps (creating repos, local runs).
 - **D3.** Work flows grill → ADR → spec → lanes → PR → review → merge. Yuri acts at four gates only: ADR, spec, high-risk PRs, acceptance.
 - **D4.** Nobody reads code PRs. Low- and medium-risk PRs merge automatically when CI is green and an independent review approves the latest commit.
 - **D5.** State lives in GitHub issues, each product's `REPORT.md` and `projects.yaml`, never only in a chat's context.
