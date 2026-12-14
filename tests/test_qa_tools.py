@@ -142,6 +142,19 @@ class MutationTest(unittest.TestCase):
         self.assertEqual({k: round(v) for k, v in per_file.items()}, {"a.ts": 100, "b.ts": 33})
 
 
+class BootstrapSeedsQaTest(unittest.TestCase):
+    def test_new_product_gets_qa_tooling_and_workflows(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as d:
+            dest = Path(d) / "p"
+            subprocess.run(["bash", str(ROOT / "scripts" / "bootstrap_product.sh"), str(dest), "p"],
+                           check=True, capture_output=True)
+            for f in ["qa/tools/guard.py", "qa/tools/trace.py", "qa/mutation.json", "qa/pending.txt",
+                      ".github/workflows/qa.yml", ".github/workflows/qa-guard.yml"]:
+                self.assertTrue((dest / f).exists(), f)
+            self.assertNotIn("{{WORKDIR}}", (dest / ".github/workflows/qa.yml").read_text())
+
+
 class BriefScenarioTest(unittest.TestCase):
     def test_ranges_and_suffixes(self):
         self.assertEqual(scenario_ids_full("§2.16-2.17, A10, A10b, A16-A20, A19b"),

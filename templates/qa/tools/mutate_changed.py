@@ -5,13 +5,15 @@ Mutation testing changes the code on purpose (flips a condition, drops a call, s
 and re-runs the unit tests. A test suite that stays green on a broken program does not test
 that line. The score is killed / (killed + survived + no coverage) on the mutated files.
 
-Reads qa/mutation.json: {"mutate": [globs], "exclude": [globs], "break": 60, "file_floor": 40}.
+Reads qa/mutation.json: {"mutate": [globs], "exclude": [globs], "break": 60, "file_floor": 40,
+"node_dir": "."}. Globs are relative to the repo root; `node_dir` is the folder that holds
+package.json and node_modules when the JS part is not at the root (a monorepo, e.g. "app").
 Fails when the total is below `break` or any single file is below `file_floor`, so one weak
 file cannot hide behind strong ones. Lists changed source files that no glob covers, so the
 reviewer sees logic that escaped mutation. `Stryker disable` comments are refused by guard.py.
 Usage: python qa/tools/mutate_changed.py --base origin/main   (skips when nothing matches)
        python qa/tools/mutate_changed.py --all                (baseline of every file)
-Writes reports/mutation/mutation.json and prints the score.
+Writes <node_dir>/reports/mutation/mutation.json and prints the score.
 """
 import argparse
 import fnmatch
@@ -36,7 +38,7 @@ def changed_files(base: str | None) -> list[str]:
     if base:
         return subprocess.run(["git", "diff", "--name-only", "--diff-filter=AMR", f"{base}...HEAD"],
                               check=True, capture_output=True, text=True).stdout.splitlines()
-    return [str(p) for p in Path(".").rglob("*.ts*") if "node_modules" not in p.parts]
+    return [str(p) for p in Path(".").rglob("*.ts*") if "node_modules" not in p.parts and ".venv" not in p.parts]
 
 
 def targets(files: list[str], conf: dict) -> list[str]:
@@ -85,10 +87,15 @@ def main() -> None:
         print("mutation: no changed source files to mutate")
         return
     print("mutation: mutating " + ", ".join(files))
-    cmd = ["npx", "stryker", "run", "qa/stryker.config.json", "--mutate", ",".join(files)]
-    if subprocess.run(cmd).returncode != 0:
+    node_dir = conf.get("node_dir", ".")
+    prefix = "" if node_dir == "." else node_dir.rstrip("/") + "/"
+    inside = [f[len(prefix):] for f in files if f.startswith(prefix)]
+    config = os.path.relpath("qa/stryker.config.json", node_dir)
+    cmd = ["npx", "stryker", "run", config, "--mutate", ",".join(inside)]
+    if subprocess.run(cmd, cwd=node_dir).returncode != 0:
         sys.exit("mutation: stryker failed to run")
-    total, counts, per_file = score(Path("reports/mutation/mutation.json"))
+    total, counts, per_file = score(Path(node_dir) / "reports/mutation/mutation.json")
+    per_file = {prefix + f: p for f, p in per_file.items()}
     floor = conf.get("file_floor", 0)
     weak = {f: p for f, p in per_file.items() if p < floor}
     files_txt = ", ".join(f"{f} {p:.0f}%" for f, p in sorted(per_file.items()))
