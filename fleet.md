@@ -23,10 +23,10 @@ The process, for the orchestrator only. Workers never read this file: `agents/im
 | G3 High risk | A PR labelled `risk:high` |
 | G4 Acceptance | A finished spec, after clicking the demo in `REPORT.md` |
 
-Each gate is one decision card with a digest (`docs/process/gates.md`). Only Yuri's own answer in chat passes a gate. Yuri never merges, reviews or comments on PRs; after his yes the orchestrator merges. Everything else the orchestrator decides and logs in `REPORT.md` under "Decided without Yuri"; a question that would change spec behaviour goes under "Needs you" and pauses that lane only.
+Each gate is one decision card with a digest (`docs/process/gates.md`). Only Yuri's own answer in chat passes a gate. Yuri never merges, reviews or comments on PRs; after his yes the orchestrator merges. Everything else the orchestrator decides and logs in `REPORT.md` under "Decided without Yuri" (open questions: `docs/process/gates.md`).
 
 ## Spec first
-A behaviour change lands in a merged spec before any code. If a lane finds the spec wrong or missing, it stops and the orchestrator opens a spec PR; Yuri sees it at the next G4. Decisions are never deleted: mark them `superseded by ...` or `deprecated`. Bug fixes that restore spec behaviour need no spec change. Reviewers treat unspecified behaviour as P1.
+A behaviour change lands in a merged spec before any code. If a lane finds the spec wrong or missing, it stops and the orchestrator opens a spec PR; a one-way door in it gets a card before build (`docs/process/gates.md`). Decisions are never deleted: mark them `superseded by ...` or `deprecated`. Bug fixes that restore spec behaviour need no spec change. Reviewers treat unspecified behaviour as P1.
 
 ## The flow for one feature
 1. **ADR.** Pick defaults yourself; grill (`skills/grill.md`) and G1 only for one-way doors (`docs/process/gates.md`).
