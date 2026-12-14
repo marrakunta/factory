@@ -163,7 +163,7 @@ def decide(pr: dict) -> str:
         return f"ACTION: gh api -X POST repos/{pr['repo']}/pulls/{n}/ccr/ready_for_review"
 
     if pr.get("mergeable") == "CONFLICTING":
-        return f"ACTION: send to the lane's implementer thread: rebase PR #{n} on main and resolve conflicts."
+        return f"ACTION: send to the thread that opened the PR (the lane's implementer thread for a lane): rebase PR #{n} on main and resolve conflicts."
 
     ci, failing = checks_state(pr)
     if ci == "none":
@@ -171,7 +171,7 @@ def decide(pr: dict) -> str:
     if ci == "pending":
         return f"WAIT: CI running on PR #{n}. Run again in 2-5 minutes."
     if ci == "failed":
-        return f"ACTION: send to the lane's implementer thread: fix failing checks on PR #{n}: {', '.join(failing)}."
+        return f"ACTION: send to the thread that opened the PR (the lane's implementer thread for a lane): fix failing checks on PR #{n}: {', '.join(failing)}."
 
     head_time = last_commit_time(pr)
     all_verdicts = verdicts(pr)
@@ -183,7 +183,7 @@ def decide(pr: dict) -> str:
     if not current:
         return f"ACTION: start a fresh reviewer thread for PR #{n} (review skill). No verdict on the latest commit yet."
     if current[-1] == "CHANGES":
-        return (f"ACTION: send to the lane's implementer thread: fix the P1 findings (and cheap P2) "
+        return (f"ACTION: send to the thread that opened the PR (the lane's implementer thread for a lane): fix the P1 findings (and cheap P2) "
                 f"from the latest review on PR #{n}. Turn P3 into friction issues.")
 
     approved_at = [ts for ts, v in all_verdicts if ts > head_time and v == "APPROVE"][-1]

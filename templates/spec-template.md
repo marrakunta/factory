@@ -31,4 +31,6 @@ flowchart LR
 |---|---|---|---|
 | T1 | §2.1, A1 | - | low |
 
+The last task also updates `PRODUCT.md`.
+
 ## 7. Out of scope

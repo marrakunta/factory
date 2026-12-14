@@ -11,5 +11,6 @@ labels: lane
 - Primitives involved: ...
 - Depends on: #...
 - Expected risk: low | medium | high
+- Updates PRODUCT.md: yes (last lane of the spec) | no
 
 ## Notes from the orchestrator

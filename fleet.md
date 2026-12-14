@@ -10,7 +10,7 @@ The factory builds products. It lives in this repo (`factory`); each product liv
 - **implementer** (`agents/implementer.md`). Its own project thread per lane, started by the orchestrator, working on a fresh clone of the product repo on its own branch. Builds, verifies, opens the PR.
 - **reviewer** (`agents/reviewer.md`). Its own project thread per review, started by the orchestrator; it never saw the implementation. Reviews against the spec.
 
-Every lane and every review is a separate thread in the project, never a subagent inside another thread and never a script on Yuri's Mac. Threads start with both the `factory` and the product repo attached. To keep cost low: one thread per lane (fix rounds go back to the same lane thread), one fresh thread per review round, at most 3 lane threads running at a time, cheapest model that fits (the `model:` line in `agents/`).
+Every lane and every review is a separate thread in the project, never a subagent inside another thread and never a script on Yuri's Mac. Threads start with both the `factory` and the product repo attached. To keep cost low: one thread per lane (fix rounds go back to the same lane thread), one fresh thread per review round, at most 3 lane threads running at a time, the orchestrator picks the cheapest model that fits when it starts the thread (a cheaper model for implementers, a stronger one for reviewers).
 
 ## Gates (the only places Yuri is asked)
 | Gate | What Yuri approves | How |
@@ -41,9 +41,10 @@ Everything else the orchestrator decides. When a question's answer does not chan
 - Reviewers treat behaviour that no merged spec describes as P1.
 
 ## PRODUCT.md
-Every product repo has `PRODUCT.md`: one page, "how the product works now", for Yuri. Plain Russian, no code, no file names. It describes only what is merged to main, not plans. It is the only product document Yuri reads besides `REPORT.md`.
+Every product repo has `PRODUCT.md`: one page, "how the product works now", for Yuri. Plain Russian, no code, no file names. It describes only what is merged to main. No roadmap: at most one short "Чего пока нет" section, a few lines, no task or spec ids. It is the only product document Yuri reads besides `REPORT.md`.
 - Created by `bootstrap_product.sh` from `templates/PRODUCT.md`.
-- Updated in the last lane of every spec (the task list's final lane owns it), before G4. The G4 digest links it.
+- Updated in the last lane of every spec (the task list's final lane owns it, and its lane issue says so), before G4. The G4 digest links it.
+- Specs approved before this rule: the orchestrator adds the `PRODUCT.md` duty to the last open lane issue of the spec.
 - Kept to one page: when it grows, the weekly weeding trims it.
 
 ## The flow for one feature
