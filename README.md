@@ -25,8 +25,8 @@ Use the "Factory" project in Claude. Write in the project chat, for example: "Co
 ## Yuri's four gates
 | Gate | You | How |
 |---|---|---|
-| G1 ADR | accept decisions | yes on a decision card in chat |
-| G2 Spec | accept behaviours and tasks | yes on a decision card in chat |
+| G1 ADR | accept one-way-door decisions (rare) | yes on a decision card in chat |
+| G2 Spec | accept a spec with a one-way door (rare) | yes on a decision card in chat |
 | G3 High risk | allow a risky change | yes on a decision card in chat |
 | G4 Acceptance | accept a finished spec | click through the demo in REPORT.md, then yes on a card |
 

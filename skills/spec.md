@@ -15,4 +15,4 @@ There is no separate plan document. The spec says what to build, why, how we wil
 6. **Tasks**: one lane each (about one PR). Split by files, not by size: tasks that would touch the same files are one task, because parallel lanes on the same files cost a merge and a second review. Small enough for one lane, with ids `T1`, `T2`, dependencies and the decisions each covers. Mark each task's expected risk (low, medium, high). The last task also updates `PRODUCT.md`.
 7. Add one Mermaid diagram of the parts the feature touches.
 8. Write in plain technical English: short sentences, one idea each, no filler.
-9. Open a PR titled `Spec NNN: <name>`; the orchestrator runs a spec review before gate G2.
+9. Open a PR titled `Spec NNN: <name>`; the orchestrator runs a spec review, then merges it (G2 only for one-way doors).
