@@ -12,7 +12,7 @@ Zones:
   tools    other qa/**, .github/workflows/qa*   only `qa-tooling` PRs, never together with tests
 Every PR, whatever its labels:
   - files under qa/acceptance/ import only @playwright/test, node:*, qa/ helpers and shared/;
-  - no added line outside qa/ contains `Stryker disable` (it would hide code from mutation testing).
+  - no added line outside qa/ contains `Stryker disable` or `pragma: no mutate` (they hide code from mutation testing).
 
 Usage (from the PR checkout): python3 <base copy>/guard.py --base origin/main --labels "risk:low,qa"
 """
@@ -89,9 +89,12 @@ def import_problems(root: Path) -> list[str]:
     return out
 
 
+HIDE = re.compile(r"Stryker disable|pragma:\s*no mutate", re.I)
+
+
 def disable_problems(lines: list[tuple[str, str]]) -> list[str]:
-    return [f"{f} adds `Stryker disable`: mutation exclusions are a qa-tooling change"
-            for f, ln in lines if "Stryker disable" in ln and not f.startswith("qa/")]
+    return [f"{f} adds `{HIDE.search(ln).group(0)}`: mutation exclusions are a qa-tooling change"
+            for f, ln in lines if HIDE.search(ln) and not f.startswith("qa/")]
 
 
 def main() -> None:

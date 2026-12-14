@@ -8,7 +8,7 @@ that line. The score is killed / (killed + survived + no coverage) on the mutate
 Reads qa/mutation.json: {"mutate": [globs], "exclude": [globs], "break": 60, "file_floor": 40,
 "node_dir": "."}. Globs are relative to the repo root; `node_dir` is the folder that holds
 package.json and node_modules when the JS part is not at the root (a monorepo, e.g. "app").
-Python: add "python": {"dir": "server", "mutate": [globs], "exclude": [globs], "mutmut": "3.10.0"} (globs
+Python: add "python": {"dir": "server", "mutate": [globs], "exclude": [globs], "mutmut": "3.10.0", "config": {the [tool.mutmut] table}} (globs
 relative to the repo root, `dir` holds pyproject.toml with a [tool.mutmut] section and the tests; run with uv).
 Python and TypeScript results are scored together against the same `break` and `file_floor`.
 Fails when the total is below `break` or any single file is below `file_floor`, so one weak
@@ -62,21 +62,43 @@ def py_module(path: str, pydir: str) -> str:
     return rel.removesuffix("/__init__").replace("/", ".")
 
 
+KILLED = {1, 3, 37}
+TIMEOUT = {36, 24, -24, 152, 255}
+NOT_CHECKED = {5, 33}
+
+
 def py_counts(codes: dict) -> dict[str, int]:
-    """mutmut exit codes: 0 tests passed (survived), None never checked, 33 no tests, 36/152 timeout, others killed."""
+    """mutmut exit codes -> Stryker statuses. Unknown codes (skipped 34, suspicious 35, interrupted 2,
+    segfault, anything new) count as Survived, so they fail closed."""
     out: dict[str, int] = {}
     for code in codes.values():
-        status = "Survived" if code == 0 else "NoCoverage" if code in (None, 33) else "Timeout" if code in (36, 152) else "Killed"
+        status = ("Survived" if code == 0 else "NoCoverage" if code is None or code in NOT_CHECKED
+                  else "Killed" if code in KILLED else "Timeout" if code in TIMEOUT else "Survived")
         out[status] = out.get(status, 0) + 1
     return out
+
+
+def check_mutmut_config(py: dict) -> None:
+    """The mutmut settings are QA's: they must equal python.config in qa/mutation.json. Otherwise a PR could
+    raise the score with do_not_mutate_patterns, disable_mutation_types or mutate_only_covered_lines."""
+    import tomllib
+    pydir = Path(py["dir"])
+    actual = tomllib.loads((pydir / "pyproject.toml").read_text()).get("tool", {}).get("mutmut", {})
+    if actual != py.get("config"):
+        sys.exit(f"mutation: [tool.mutmut] in {pydir}/pyproject.toml is {actual}, qa/mutation.json python.config says "
+                 f"{py.get('config')}: mutmut settings are a qa-tooling change")
+    for other in ("setup.cfg", "mutmut.ini"):
+        if (pydir / other).exists() and "[mutmut]" in (pydir / other).read_text():
+            sys.exit(f"mutation: {pydir}/{other} has a [mutmut] section: mutmut settings live only in pyproject.toml")
 
 
 def run_mutmut(files: list[str], conf: dict) -> dict[str, dict[str, int]]:
     """Run mutmut on these Python files; return {file: status counts}."""
     py = conf["python"]
     pydir = py["dir"]
+    check_mutmut_config(py)
     mods = {f: py_module(f, pydir) for f in files}
-    cmd = ["uv", "run", "--with", f"mutmut=={py.get('mutmut', '3.10.0')}", "mutmut", "run", *[m + "*" for m in mods.values()]]
+    cmd = ["uv", "run", "--with", f"mutmut=={py.get('mutmut', '3.10.0')}", "mutmut", "run", *[m + ".*" for m in mods.values()]]
     subprocess.run(["rm", "-rf", "mutants"], cwd=pydir)
     if subprocess.run(cmd, cwd=pydir).returncode != 0:
         sys.exit("mutation: mutmut failed to run")
@@ -85,6 +107,8 @@ def run_mutmut(files: list[str], conf: dict) -> dict[str, dict[str, int]]:
         meta = Path(pydir) / "mutants" / (f[len(pydir.rstrip("/")) + 1:] + ".meta")
         codes = json.loads(meta.read_text()).get("exit_code_by_key", {}) if meta.exists() else {}
         out[f] = py_counts(codes)
+        if not out[f]:
+            print(f"mutation: no mutants in {f} (excluded in qa/mutation.json on purpose, or hidden by a pragma?)")
     return out
 
 
@@ -101,7 +125,8 @@ def unmatched(files: list[str], conf: dict) -> list[str]:
 def pct(counts: dict) -> float:
     killed = counts.get("Killed", 0) + counts.get("Timeout", 0)
     total = killed + counts.get("Survived", 0) + counts.get("NoCoverage", 0)
-    return 100.0 * killed / total if total else 100.0
+    # A file with no countable mutants fails closed: it is excluded in mutation.json on purpose, or hidden.
+    return 100.0 * killed / total if total else 0.0
 
 
 def score(report: Path) -> tuple[float, dict, dict[str, float]]:

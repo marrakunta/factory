@@ -109,8 +109,8 @@ def has_qa(base: str, sha: str) -> bool:
     try:
         gh_api(f"{base}/contents/qa/pending.txt?ref={sha}")
         return True
-    except subprocess.CalledProcessError:
-        return False
+    except subprocess.CalledProcessError as e:
+        return "404" not in (e.stderr or "") and "Not Found" not in (e.stderr or "")  # fail closed: only a 404 means no qa/
 
 
 def gh_pr(number: str, repo: str | None = None) -> dict:
