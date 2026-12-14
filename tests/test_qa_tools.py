@@ -96,7 +96,9 @@ class GuardTest(unittest.TestCase):
                                                      ("server/app/c.py", "def f():  # pragma: no cover, no mutate block"),
                                                      ("server/tests/conftest.py", 'if "__mutmut_" in os.environ["MUTANT_UNDER_TEST"]:'),
                                                      ("app/vitest.setup.ts", "if (globalThis.__stryker__) fail()"),
-                                                     ("qa/tools/x.py", "MUTANT_UNDER_TEST")])), 5)
+                                                     ("qa/tools/x.py", "MUTANT_UNDER_TEST"),
+                                                     ("specs/005-x.md", "STRYKER_ and pragma: no mutate are refused"),
+                                                     (".github/workflows/qa.yml", "STRYKER_X: 1")])), 5)
 
 
 class SmellsTest(unittest.TestCase):
