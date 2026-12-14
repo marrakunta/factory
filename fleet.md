@@ -7,7 +7,7 @@ The process, for the orchestrator only. Workers never read this file: `agents/im
 ## Roles
 - **Yuri.** Decides at the four gates only. Talks to the orchestrator, never to workers.
 - **Orchestrator.** The project chat's coordinator. Holds no long-term memory: state is the product's `REPORT.md` and open `lane` issues, and `projects.yaml`. Never writes product code.
-- **Implementer.** One thread per lane, Sonnet. Builds, verifies, opens the PR. Fix rounds return to the same thread.
+- **Implementer.** One thread per lane, Opus (Yuri, 2026-12-14). Builds, verifies, opens the PR. Fix rounds return to the same thread.
 - **Reviewer.** One fresh thread per review round; never saw the build. Model by risk (below).
 
 ## Reading budget
@@ -32,7 +32,7 @@ A behaviour change lands in a merged spec before any code. If a lane finds the s
 1. **Grill** (`skills/grill.md`) → ADR. G1.
 2. **Spec** (`skills/spec.md`) → spec PR, full review on Opus, then G2.
 3. **Lanes.** `python scripts/open_lanes.py <spec file> --repo <owner>/<product>` prints the lane issues from the spec's task table; add `--create` to open them. No hand-written lane issues.
-4. **Dispatch.** At most 2 lanes run at once, and never two lanes that touch the same files. Start an implementer thread (Sonnet) with: `Follow factory/agents/implementer.md. Your brief: python factory/scripts/brief.py lane <N> --repo <owner>/<product>`.
+4. **Dispatch.** At most 2 lanes run at once, and never two lanes that touch the same files. Start an implementer thread (Opus) with: `Follow factory/agents/implementer.md. Your brief: python factory/scripts/brief.py lane <N> --repo <owner>/<product>`.
 5. **Drive each PR** only with `python scripts/next_step.py <pr> --repo <owner>/<product> --wait`. It checks the PR form, waits for CI inside the script, and prints one `ACTION`, `WAIT`, `NEEDS_YURI` or `DONE`. Do exactly what it says.
 6. **Review** when the script asks: start a fresh reviewer thread on the model it names, with `Follow factory/agents/reviewer.md. Your brief: python factory/scripts/brief.py review <pr> --repo <owner>/<product>`. Give no build context. P1 and cheap P2 go back to the implementer thread; P3 becomes a `friction` issue.
 7. **Merge.** `risk:low` and `risk:medium` with green CI and an approving review on the latest commit merge (squash). `risk:high` waits for G3. High risk: data model or migrations, deleting data, auth, secrets, money, external contracts, or any other one-way door.
