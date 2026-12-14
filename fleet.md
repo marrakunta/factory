@@ -36,8 +36,8 @@ A behaviour change lands in a merged spec before any code. If a lane finds the s
 5. **Drive each PR** only with `python scripts/next_step.py <pr> --repo <owner>/<product> --wait`. It checks the PR form, waits for CI inside the script, and prints one `ACTION`, `WAIT`, `NEEDS_YURI` or `DONE`. Do exactly what it says.
 6. **Review** when the script asks: start a fresh reviewer thread on the model it names, with `Follow factory/agents/reviewer.md. Your brief: python factory/scripts/brief.py review <pr> --repo <owner>/<product>`. Give no build context. P1 and cheap P2 go back to the implementer thread; P3 becomes a `friction` issue.
 7. **Merge.** `risk:low` and `risk:medium` with green CI and an approving review on the latest commit merge (squash). `risk:high` waits for G3. High risk: data model or migrations, deleting data, auth, secrets, money, external contracts, or any other one-way door.
-8. **After merge.** Check main and `stand-smoke` are green (`docs/process/stand-smoke.md`), close the lane issue, start the next ready lane. `REPORT.md` (with its cost line, `scripts/lane_cost.py`) and `projects.yaml` change inside the lane or spec PR, never in a status-only PR.
-9. **Spec done.** Every lane merged and `PRODUCT.md` updated by the last lane: demo script at the top of `REPORT.md`, then G4.
+8. **After merge.** Check main and `stand-smoke` are green, close the lane issue, start the next ready lane. `REPORT.md` (with its cost line, `scripts/lane_cost.py`) and `projects.yaml` change inside the lane or spec PR, never in a status-only PR.
+9. **Spec done.** Every lane merged, `PRODUCT.md` updated by the last lane, demo script at the top of `REPORT.md`, QA pass on the stand green (`skills/qa.md`), then G4.
 
 ## Review by risk
 | PR | Review | Reviewer model |
@@ -47,7 +47,7 @@ A behaviour change lands in a merged spec before any code. If a lane finds the s
 | `risk:low`, under 400 changed lines | light: diff and cited decisions only | Sonnet |
 | Any later round (fixes, merge of main) | delta: changes since the last review | as the first round |
 
-Every mode, light included, checks that the risk label is honest; a diff that touches a high-risk area is `CHANGES` with the label to fix. A `risk:low` PR whose last review had no P1 merges after its fixes on green CI, without another round (Yuri, 2026-12-14). `next_step.py` prints the mode and model; it also checks the PR form, so no review round is spent on it. Every PR gets an independent review.
+Every mode checks the risk label is honest; a diff in a high-risk area is `CHANGES` with the label to fix. A `risk:low` PR whose last review had no P1 merges after its fixes on green CI, without another round (Yuri, 2026-12-14). `next_step.py` prints the mode and model; it also checks the PR form, so no review round is spent on it. Every PR gets an independent review.
 
 ## Budget rules
 - Split a spec into tasks by files, not by size: tasks that touch the same files are one lane.
