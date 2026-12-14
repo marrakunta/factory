@@ -3,6 +3,8 @@
 and does exactly what it says, instead of remembering the process.
 
 Usage: python scripts/next_step.py <pr-number> [--repo owner/name] [--wait [seconds]]
+       python scripts/next_step.py card <owner/repo#N> [<owner/repo#N> ...] [--gate G3|G4|merge]
+         prints the decision card for Yuri that names every PR to merge (docs/process/gates.md)
 
 --wait keeps polling inside the script while the answer is WAIT (CI running), up to
 540 seconds by default, so the model spends one call instead of one tick per poll.
@@ -28,11 +30,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import door_check  # noqa: E402
 
-MAX_REVIEW_ROUNDS = 4
+MAX_REVIEW_ROUNDS = 3  # round 3 is a closing round: only the open P1s of round 2 (ADR 0006 D2)
+END_OF_SPEC_LABEL = "review:end-of-spec"  # ADR 0006 D4: experiment, one spec at a time
 LIGHT_REVIEW_MAX_LINES = 400  # risk:low PRs at or under this many changed lines get a light review
 WAIT_POLL_SECONDS = 30
 QA_PATHS = ("qa/", ".github/workflows/qa")  # docs/process/qa.md: QA-owned files get a full Opus review
-LANE_FORM_HEADINGS = ["## Intent", "## Spec coverage", "## Risk and door", "## Verification"]
+LANE_FORM_HEADINGS = ["## Intent", "## Done contract", "## Spec coverage", "## Risk and door", "## Verification"]
 
 
 def gh_api(path: str) -> object:
@@ -125,7 +128,8 @@ def gh_pr(number: str, repo: str | None = None) -> dict:
     checks = []
     for run in gh_list(f"{base}/commits/{sha}/check-runs"):
         checks.append({"name": run.get("name"), "status": run.get("status"),
-                       "conclusion": run.get("conclusion")})
+                       "conclusion": run.get("conclusion"), "id": run.get("id") or 0,
+                       "startedAt": run.get("started_at") or ""})
     for st in gh_api(f"{base}/commits/{sha}/status?per_page=100").get("statuses", []):
         checks.append({"context": st.get("context"), "state": st.get("state")})
 
@@ -163,6 +167,7 @@ def gh_pr(number: str, repo: str | None = None) -> dict:
         "repo": base.removeprefix("repos/"),
         "doorProblems": door_problems,
         "touchesQa": touches_qa(files),
+        "lastLane": any(f["filename"] == "PRODUCT.md" for f in files),
         "requiredChecks": list(QA_REQUIRED) if has_qa(base, pr["base"]["sha"]) else [],
         "qaCoverage": qa_coverage(base, sha, pr.get("title", "") + "\n" + (pr.get("body") or ""))
                       if any(f["filename"] == "PRODUCT.md" for f in files) and not pr.get("merged_at") else [],
@@ -196,13 +201,30 @@ def risk_of(pr: dict) -> str | None:
 QA_REQUIRED = ("qa-guard", "qa-trace", "qa-acceptance")
 
 
+def latest_checks(checks: list[dict]) -> list[dict]:
+    """Only the newest run of each check-run name. A re-run (a label added, a workflow with
+    cancel-in-progress off) leaves the older result on the same commit; it no longer counts.
+    Commit statuses come from the combined-status endpoint, which is already newest-per-context."""
+    newest: dict[str, dict] = {}
+    rest = []
+    for c in checks:
+        name = c.get("name")
+        if name is None:
+            rest.append(c)
+            continue
+        key = (c.get("startedAt") or "", c.get("id") or 0)
+        if name not in newest or key >= (newest[name].get("startedAt") or "", newest[name].get("id") or 0):
+            newest[name] = c
+    return list(newest.values()) + rest
+
+
 def checks_state(pr: dict) -> tuple[str, list[str]]:
     """Return ('none'|'pending'|'missing'|'failed'|'passed', check names).
 
     'missing': a check in pr["requiredChecks"] never reported (no branch protection on a private
     free repo, so a guard that silently did not run would otherwise look green).
     """
-    checks = pr.get("statusCheckRollup") or []
+    checks = latest_checks(pr.get("statusCheckRollup") or [])
     if not checks:
         return "none", []
     failing, pending = [], False
@@ -314,11 +336,25 @@ def fixes_need_no_rereview(pr: dict) -> bool:
             and not P1_FINDING.search(body))
 
 
+def end_of_spec(pr: dict) -> bool:
+    """ADR 0006 D4 experiment: the spec's risk:low lanes skip per-lane review; its last lane gets one
+    Opus review of the whole spec. Never for medium/high, spec or QA PRs."""
+    return (any(lb.get("name") == END_OF_SPEC_LABEL for lb in pr.get("labels", []))
+            and risk_of(pr) == "low" and not is_spec_pr(pr) and not pr.get("touchesQa"))
+
+
 def review_plan(pr: dict, earlier_verdicts: int) -> tuple[str, str]:
     """(mode, model) for the next review round. See fleet.md, 'Review by risk'."""
     risk = risk_of(pr)
     qa = pr.get("touchesQa", False)  # tests and tools that judge other PRs: a weak one hides every later bug
     model = "opus" if is_spec_pr(pr) or risk == "high" or qa else "sonnet"
+    if end_of_spec(pr) and pr.get("lastLane") and not earlier_verdicts:
+        return "end-of-spec (every lane of the spec since the spec merged, plus the live stand)", "opus"
+    changes = sum(1 for _, v in verdicts(pr) if v == "CHANGES")
+    if changes >= 2:
+        sha = last_reviewed_sha(pr)
+        return (f"closing ({sha}..{pr.get('headSha', 'HEAD')[:12]}): only the open P1s of the last review" if sha
+                else "closing: only the open P1s of the last review"), model
     if earlier_verdicts:
         sha = last_reviewed_sha(pr)
         return (f"delta ({sha}..{pr.get('headSha', 'HEAD')[:12]})" if sha else "delta (since the last review)"), model
@@ -367,11 +403,14 @@ def decide(pr: dict) -> str:
     all_verdicts = verdicts(pr)
     rounds = sum(1 for _, v in all_verdicts if v == "CHANGES")
     if rounds >= MAX_REVIEW_ROUNDS:
-        return f"NEEDS_YURI: PR #{n} failed review {rounds} times. Summarise the disagreement in REPORT.md."
+        return (f"NEEDS_YURI: PR #{n} failed review {rounds} times (the last one a closing round). "
+                "Summarise the disagreement in REPORT.md.")
 
     current = [v for ts, v in all_verdicts if ts > head_time]
     if not current and all_verdicts and fixes_need_no_rereview(pr):
         current = ["APPROVE"]  # P2/P3 fixes on risk:low: CI green is enough (ADR 0003 D9)
+    if not current and not all_verdicts and end_of_spec(pr) and not pr.get("lastLane"):
+        current = ["APPROVE"]  # ADR 0006 D4: reviewed once, with the whole spec, in its last lane
     if not current:
         if is_spec_pr(pr) and pr.get("doorProblems"):
             return (f"ACTION: send to the thread that opened PR #{n}: mark one-way doors in the spec "
@@ -394,15 +433,52 @@ def decide(pr: dict) -> str:
     if risk == "high" and not yuri_said_merge(pr, approved_at):
         return (f"NEEDS_YURI: gate G3. PR #{n} is risk:high and approved by review. "
                 "The thread that merges this PR posts the G3 decision card in its own thread. Only after his own yes, comment "
-                "'G3 approved by Yuri in chat: <link>' on the PR and run this again.")
+                "'G3 approved by Yuri in chat: <link>' on the PR and run this again.\n"
+                + card([f"{pr['repo']}#{n}"], "G3"))
 
     return (f"ACTION: gh api -X PUT repos/{pr['repo']}/pulls/{n}/merge -f merge_method=squash\n"
             f"Then, optional (some sessions may not delete branches; skip on 403): "
-            f"gh api -X DELETE repos/{pr['repo']}/git/refs/heads/{pr['headRefName']}")
+            f"gh api -X DELETE repos/{pr['repo']}/git/refs/heads/{pr['headRefName']}\n"
+            "If auto mode blocks the merge: do not retry. Post one card for every PR you are about to merge "
+            "(python factory/scripts/next_step.py card <owner/repo#N> ...), wait for Yuri's yes, then merge exactly those.")
+
+
+def short(ref: str) -> str:
+    """marrakunta/unfold#53 -> unfold#53 (what Yuri reads on the card)."""
+    return ref.split("/", 1)[-1]
+
+
+def card(refs: list[str], gate: str = "merge") -> str:
+    """Decision card text that names the exact action and every target. Auto mode lets a merge
+    through only when the user's own words name that action (docs/process/gates.md), so the
+    option Yuri taps must spell out the PRs, and the thread that posts the card merges them all."""
+    names = " и ".join(short(r) for r in refs) if len(refs) <= 2 else ", ".join(short(r) for r in refs)
+    question = {"G3": f"G3: разрешаешь смержить {names}?", "G4": f"G4: принимаешь фичу и мержим {names}?"}.get(
+        gate, f"Смержить {names}?")
+    label = f"Да, мержи {names}"
+    if len(label.encode()) > 40:  # request_decision caps a label at 40 bytes
+        label = f"Да, мержи все {len(refs)} PR"
+    return ("CARD (request_decision, posted by the thread that will merge all of them):\n"
+            f"  question: {question}\n"
+            f"  option 0 (recommended): label '{label}', consequence 'Смержу {names} (squash) на зелёном CI.'\n"
+            "  option 1: label 'Нет, сначала покажи', consequence 'Ничего не мержу, пришлю, что меняется.'\n"
+            "After his yes on option 0 this same thread merges exactly these PRs, each on green CI.")
 
 
 def main() -> None:
     args = sys.argv[1:]
+    if args[:1] == ["card"]:
+        gate = "merge"
+        if "--gate" in args:
+            i = args.index("--gate")
+            gate = args[i + 1] if i + 1 < len(args) else "merge"
+            del args[i:i + 2]
+        refs = args[1:]
+        if not refs or not all(re.fullmatch(r"[\w.-]+/[\w.-]+#\d+", r) for r in refs):
+            print(__doc__)
+            sys.exit(2)
+        print(card(refs, gate))
+        return
     repo = None
     if "--repo" in args:
         i = args.index("--repo")

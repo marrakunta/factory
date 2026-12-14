@@ -1,0 +1,21 @@
+# CI time: nothing runs for nothing
+
+Read when setting up a product's CI or when a thread is about to run a suite. Why (Yuri, 2026-12-14): wall-clock time and CI minutes count like tokens. ADR 0006 D9.
+
+## Rules
+1. **Each suite once per commit.** `make verify` (local, and the `CI` workflow) is lint, unit and e2e. The QA acceptance suite runs only in `qa-acceptance` (`qa.yml`); `make qa` stays for running it locally on purpose.
+2. **Docs-only PRs skip the heavy suites.** A PR that changes only `*.md`, `docs/` and the GitHub templates runs no build, e2e or QA acceptance. Specs are markdown: `qa-trace` (seconds) still reads them.
+3. **Main does not repeat a green PR.** A push to main whose tree is identical to the head of its merged PR, where the same check passed, skips the heavy suites. A branch that was behind main gives a different tree and gets a full run.
+4. Rules 2 and 3 are decided by `qa/tools/ci_scope.py`, inside the job: the job still reports success, so a required check never goes missing. Any doubt or error means a full run. It is QA-owned: a lane PR cannot widen "docs only".
+5. **Cache what does not change**: npm (`setup-node` cache), uv, and Playwright browsers (`~/.cache/ms-playwright`, keyed by the lockfile).
+6. **Mutation only on changed logic files** (`qa-mutation`, pull requests only). Real third-party checks (`qa-real-sc`) on a weekly schedule, on demand and when their folder changes.
+7. **Pull requests cancel superseded runs**; main never cancels.
+
+## In threads
+- Before pushing: lint, unit, and the e2e tests near the change (`npx playwright test --only-changed=origin/main`, or the spec file by name). CI runs the full suite once.
+- Never re-run a suite that passed when no file or dependency changed since; say so instead.
+- After a failure re-run only what failed while fixing it (e.g. `npx playwright test --last-failed`, `vitest run <file>`, `pytest -k`).
+- `next_step.py --wait` waits for CI inside one call; no polling turns.
+
+## Measuring
+`gh api repos/<owner>/<product>/actions/runs?per_page=100` gives run times; the weekly weeding compares CI minutes per merged PR with the week before.

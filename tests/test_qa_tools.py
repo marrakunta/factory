@@ -12,6 +12,8 @@ import guard  # noqa: E402
 import test_smells  # noqa: E402
 import mutate_changed  # noqa: E402
 import trace  # noqa: E402
+import ci_scope  # noqa: E402
+import flip_check  # noqa: E402
 from brief import scenario_ids_full, task_row  # noqa: E402
 
 SPEC = """# Spec 001: X
@@ -204,3 +206,41 @@ class BriefScenarioTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FlipCheckTest(unittest.TestCase):
+    def test_flip_line(self):
+        f = flip_check.flip_line
+        self.assertEqual(f("  expect(x).toBe(3);"), "  expect(x).not.toBe(3);")
+        self.assertEqual(f("  await expect(page.getByRole('button', { name: 'Go' })).toBeVisible();"),
+                         "  await expect(page.getByRole('button', { name: 'Go' })).not.toBeVisible();")
+        self.assertEqual(f("  expect(a).not.toEqual(b)"), "  expect(a).toEqual(b)")
+        self.assertEqual(f("  await expect.poll(() => n()).toBe(2)"), "  await expect.poll(() => n()).not.toBe(2)")
+        self.assertIsNone(f("  const x = 1;"))
+        self.assertIsNone(f("  await expect("))
+
+
+class CiScopeTest(unittest.TestCase):
+    def test_docs_only(self):
+        self.assertTrue(ci_scope.docs_only(["README.md", "docs/adr/0001.md", "specs/003-x.md", "docs/design/a.png"]))
+        self.assertFalse(ci_scope.docs_only(["README.md", "web/src/App.tsx"]))
+        self.assertFalse(ci_scope.docs_only(["Makefile"]))
+        self.assertFalse(ci_scope.docs_only([]))
+
+    def test_latest_conclusion(self):
+        runs = [{"name": "qa-acceptance", "conclusion": "failure", "started_at": "1", "id": 1},
+                {"name": "qa-acceptance", "conclusion": "success", "started_at": "2", "id": 2},
+                {"name": "verify", "conclusion": "failure", "started_at": "3", "id": 3}]
+        self.assertEqual(ci_scope.latest_conclusion(runs, "qa-acceptance"), "success")
+        self.assertIsNone(ci_scope.latest_conclusion(runs, "other"))
+
+
+class GuardFlipTest(unittest.TestCase):
+    def test_flip_copy_is_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "qa/acceptance").mkdir(parents=True)
+            (root / "qa/acceptance/a.flip.qa.ts").write_text("x")
+            out = guard.flip_problems(["qa/acceptance/a.flip.qa.ts", "qa/acceptance/gone.flip.qa.ts"], root)
+            self.assertEqual(len(out), 1)
+            self.assertIn("a.flip.qa.ts", out[0])
