@@ -80,6 +80,12 @@ def problems(files: list[str], labels: set[str], pending_only_deleted: bool) -> 
     return out
 
 
+def flip_problems(files: list[str], root: Path) -> list[str]:
+    """flip_check.py works on a throwaway *.flip.qa.ts copy; one in the tree means a flip was left behind."""
+    return [f"{f} is a flip_check.py copy: delete it (flips never get committed)"
+            for f in files if f.endswith(".flip.qa.ts") and (root / f).exists()]
+
+
 def import_problems(root: Path) -> list[str]:
     out = []
     for f in sorted((root / TESTS).rglob("*.ts")):
@@ -110,7 +116,7 @@ def main() -> None:
     labels = {x.strip() for x in a.labels.split(",") if x.strip()}
     # Adding comment or blank lines (the file's header) is harmless; adding a scenario is not.
     pending_ok = PENDING not in files or not [ln for _, ln in added_lines(a.base, PENDING) if ln.split("#")[0].strip()]
-    found = problems(files, labels, pending_ok) + import_problems(Path(".")) + disable_problems(added_lines(a.base))
+    found = problems(files, labels, pending_ok) + flip_problems(files, Path(".")) + import_problems(Path(".")) + disable_problems(added_lines(a.base))
     for p in found:
         print(f"ERROR {p}")
     print(f"guard: {len(files)} changed files, labels {sorted(labels) or '-'}, {len(found)} problems")

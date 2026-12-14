@@ -14,6 +14,8 @@ import open_lanes  # noqa: E402
 
 FORM = """## Intent
 Closes #7
+## Done contract
+- Done when: x
 ## Spec coverage
 x
 ## Risk and door
@@ -34,6 +36,54 @@ def pr(**kw):
 
 
 class NextStep(unittest.TestCase):
+    def test_only_the_newest_run_of_a_check_counts(self):
+        old = {"name": "qa-guard", "status": "COMPLETED", "conclusion": "FAILURE", "id": 1, "startedAt": "2026-01-01T10:00:00Z"}
+        new = {"name": "qa-guard", "status": "COMPLETED", "conclusion": "SUCCESS", "id": 2, "startedAt": "2026-01-01T10:05:00Z"}
+        ok = {"name": "verify", "status": "COMPLETED", "conclusion": "SUCCESS", "id": 3, "startedAt": "2026-01-01T10:00:00Z"}
+        self.assertEqual(next_step.checks_state(pr(statusCheckRollup=[old, new, ok])), ("passed", []))
+        self.assertEqual(next_step.checks_state(pr(statusCheckRollup=[new | {"conclusion": "FAILURE"}, old | {"conclusion": "SUCCESS"}, ok])),
+                         ("failed", ["qa-guard"]))
+        pending = new | {"status": "IN_PROGRESS", "conclusion": None, "id": 4, "startedAt": "2026-01-01T10:09:00Z"}
+        self.assertEqual(next_step.checks_state(pr(statusCheckRollup=[old, new, pending, ok]))[0], "pending")
+
+    def test_card_names_every_pr_and_fits_the_label_limit(self):
+        out = next_step.card(["marrakunta/unfold#53", "marrakunta/factory#17"])
+        self.assertIn("Смержить unfold#53 и factory#17?", out)
+        self.assertIn("Да, мержи unfold#53 и factory#17", out)
+        many = next_step.card(["o/sc-radio#1", "o/unfold#2", "o/factory#3"], "G4")
+        self.assertIn("Да, мержи все 3 PR", many)
+        self.assertIn("sc-radio#1, unfold#2, factory#3", many)
+        for text in (out, many):
+            label = text.split("label '")[1].split("'")[0]
+            self.assertLessEqual(len(label.encode()), 40)
+
+    def test_high_risk_gate_prints_the_card(self):
+        approved = [{"body": "Verdict: APPROVE", "createdAt": "2026-01-02T00:00:00Z"}]
+        out = next_step.decide(pr(labels=[{"name": "risk:high"}], comments=approved))
+        self.assertTrue(out.startswith("NEEDS_YURI"))
+        self.assertIn("G3: разрешаешь смержить r#5?", out)
+
+    def test_third_round_is_a_closing_round_and_then_stops(self):
+        two = [{"body": "Verdict: CHANGES at abc1234 P1 x", "createdAt": "2026-01-01T0%d:00:00Z" % i} for i in (1, 2)]
+        p = pr(labels=[{"name": "risk:medium"}], comments=two, body=FORM.replace("Risk: low", "Risk: medium"),
+               commits=[{"committedDate": "2026-01-01T03:00:00Z", "sha": "def5678"}])
+        self.assertIn("review mode closing", next_step.decide(p))
+        three = two + [{"body": "Verdict: CHANGES P1", "createdAt": "2026-01-01T04:00:00Z"}]
+        self.assertTrue(next_step.decide(pr(labels=[{"name": "risk:medium"}], comments=three)).startswith("NEEDS_YURI"))
+
+    def test_done_contract_is_part_of_the_form(self):
+        out = next_step.decide(pr(body=FORM.replace("## Done contract", "## Done")))
+        self.assertIn("## Done contract", out)
+
+    def test_end_of_spec_experiment(self):
+        label = [{"name": "risk:low"}, {"name": next_step.END_OF_SPEC_LABEL}]
+        self.assertIn("pulls/5/merge", next_step.decide(pr(labels=label)))
+        last = next_step.decide(pr(labels=label, lastLane=True))
+        self.assertIn("on opus, review mode end-of-spec", last)
+        medium = [{"name": "risk:medium"}, {"name": next_step.END_OF_SPEC_LABEL}]
+        self.assertIn("reviewer thread", next_step.decide(pr(labels=medium, body=FORM.replace("Risk: low", "Risk: medium"))))
+        self.assertIn("reviewer thread", next_step.decide(pr(labels=label, touchesQa=True)))
+
     def test_qa_files_get_full_opus_review_but_pending_deletions_do_not(self):
         self.assertFalse(next_step.touches_qa([{"filename": "qa/pending.txt", "additions": 0, "deletions": 3},
                                                {"filename": "web/a.ts", "additions": 9}]))
@@ -104,9 +154,10 @@ class NextStep(unittest.TestCase):
     def test_merge_and_branch_delete_are_separate(self):
         reviews = [{"body": "Verdict: APPROVE", "submittedAt": "2026-01-01T11:00:00Z"}]
         out = next_step.decide(pr(reviews=reviews))
-        first, second = out.split("\n")
+        first, second, third = out.split("\n")
         self.assertTrue(first.startswith("ACTION: gh api -X PUT"))
         self.assertIn("optional", second)
+        self.assertIn("next_step.py card", third)
 
     def test_spec_pr_skips_form_check_and_uses_opus(self):
         out = next_step.decide(pr(title="Spec 002: peek", body=""))

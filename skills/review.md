@@ -5,12 +5,19 @@ description: Review a PR (code or spec) against the specs and ADRs as an indepen
 
 # Review: does it do what the spec says?
 
-You did not write this change. Judge it only against the written intent. The brief (`scripts/brief.py review`) gives the mode.
+You did not write this change. Judge it only against the written intent and the PR's "Done contract". The brief (`scripts/brief.py review`) gives the mode.
+
+## One pass (ADR 0006 D2)
+Report every finding you have in this round: a finding held back for the next round costs a whole round. A later round may raise something new only if the fix itself introduced it. Lean to approval: P2 that is not cheap and every P3 go in the review as "friction", not as a reason for `CHANGES`.
+
+Do not flag: style a linter or formatter owns; naming and structure taste when the code is clear; missing tests for code the spec does not describe; "could also handle X" when the spec does not ask for X; comments and docs wording; anything outside the diff unless the diff breaks it; a finding you could not confirm by reading the code (verify uncertain findings, drop speculation).
 
 ## Modes
 - **full** (spec PRs, `risk:medium`, `risk:high`, large `risk:low`): all of "For a code PR" or "For a spec PR" below, reading whatever code you need.
 - **light** (small `risk:low`): read the diff and the decisions it cites, nothing else. Do steps 2 to 5 below on the diff only. Step 4 is not optional: say in one line whether the diff touches a high-risk area (data model or migrations, deleting data, auth, secrets, money, external contracts, any other one-way door). If it does, the verdict is `CHANGES` with **P1**: relabel `risk:high`.
-- **delta** (a fix round after `CHANGES`): read the previous review's findings and the diff since that review's commit (`git diff <sha>..HEAD`; the brief prints the range). Check each finding is fixed and the delta adds no new problem. Do not re-review the rest.
+- **delta** (round 2): read the previous review's findings and the diff since that review's commit (`git diff <sha>..HEAD`; the brief prints the range). Check each finding is fixed and the delta adds no new problem. Do not re-review the rest.
+- **closing** (round 3, the last): only the P1s still open after round 2. `APPROVE` when they are fixed; anything else goes to friction. A third `CHANGES` stops the PR for Yuri.
+- **end-of-spec** (trial, label `review:end-of-spec`): the spec's `risk:low` lanes merged without their own review; this last lane's review covers all of them. Read the spec, every lane PR merged since the spec PR (`git diff <spec merge>..HEAD`), and click the live stand at 360 and 1440 px against the G4 demo. Full depth; findings in earlier lanes go back as fixes in this PR.
 
 ## For a code PR
 1. Read the PR description, the spec sections and ADRs it cites, and the diff.

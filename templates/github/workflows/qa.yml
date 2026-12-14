@@ -14,6 +14,8 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: read  # ci_scope.py: which PR a main push came from
+  checks: read         # ci_scope.py: did the same check pass on that PR's head
 
 env:
   WORKDIR: "{{WORKDIR}}"   # where qa/ and specs/ live (repo root: ".")
@@ -42,14 +44,32 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Docs-only PRs, and main pushes identical to an already-green PR head, skip the suite but
+      # still report success (factory docs/process/ci-time.md). Any doubt means a full run.
+      - name: Scope
+        id: scope
+        working-directory: ${{ env.WORKDIR }}
+        run: python3 qa/tools/ci_scope.py --event ${{ github.event_name }} --base origin/${{ github.base_ref || 'main' }} --check qa-acceptance
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/setup-node@v4
+        if: steps.scope.outputs.heavy == 'true'
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: ${{ env.NODE_DIR }}/package-lock.json
-      - working-directory: ${{ env.NODE_DIR }}
+      - uses: actions/cache@v4
+        if: steps.scope.outputs.heavy == 'true'
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-${{ hashFiles(format('{0}/package-lock.json', env.NODE_DIR)) }}
+      - if: steps.scope.outputs.heavy == 'true'
+        working-directory: ${{ env.NODE_DIR }}
         run: npm ci && npx playwright install --with-deps chromium && npm run build
       - name: QA acceptance tests (pending scenarios skipped)
+        if: steps.scope.outputs.heavy == 'true'
         working-directory: ${{ env.WORKDIR }}
         # Zero tests may pass only while no scenario is live yet (everything pending or not written).
         run: |
