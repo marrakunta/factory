@@ -1,4 +1,4 @@
-# ADR 0003: Token budget: workers read only their brief, scripts wait, review by risk, Sonnet by default
+# ADR 0003: Token budget: workers read only their brief, scripts wait, review by risk, Sonnet for low and medium reviews
 
 - Status: Accepted
 - Date: 2026-12-14
@@ -29,7 +29,7 @@ Yuri runs the factory on a $100 subscription; limits must go to product work, no
 | | Before (measured, extrapolated to 7 tasks) | After (estimate) |
 |---|---|---|
 | Worker threads | ~17 (7 lanes + ~10 reviews) | ~13 (6 lanes + ~7 reviews) |
-| Of them on Opus | all ~17 | ~3 (spec review, T2 and T3 reviews) |
+| Of them on Opus | all ~17 | ~9 (6 implementers per D11, spec review, T2 and T3 reviews) |
 | Context read at worker start | ~24 KB implementer, ~23 KB reviewer | ~6 KB implementer, ~7 KB reviewer |
 | `fleet.md` for the orchestrator | 10.5 KB, re-read often | 5.6 KB, at start and after compaction |
 | Orchestrator turns per CI wait | 1 per poll (several) | 1 |
