@@ -1,0 +1,21 @@
+# {{NAME}}: report
+
+_Updated by the orchestrator. Yuri reads only this file._
+
+## Needs you
+- None yet.
+
+## Done since last report
+- Product created from the factory templates.
+
+## In flight
+- None.
+
+## Decided without Yuri
+- None yet.
+
+## Friction
+- None yet.
+
+## Interventions outside gates
+- 0

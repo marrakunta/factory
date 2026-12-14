@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Lay out a new product folder from the factory templates. Does not touch git or GitHub.
+#   scripts/bootstrap_product.sh <path> <name> ["one line description"]
+set -euo pipefail
+dest="${1:?usage: bootstrap_product.sh <path> <name> [description]}"
+name="${2:?product name required}"
+desc="${3:-One-line description of $name.}"
+here="$(cd "$(dirname "$0")/.." && pwd)"
+t="$here/templates"
+if [[ -e "$dest/CLAUDE.md" ]]; then echo "refusing: $dest already has CLAUDE.md" >&2; exit 1; fi
+mkdir -p "$dest/docs/adr" "$dest/specs" "$dest/.github/ISSUE_TEMPLATE"
+cp "$t/adr-template.md"  "$dest/docs/adr/0000-template.md"
+cp "$t/spec-template.md" "$dest/specs/0000-template.md"
+cp "$t/primitives.yaml"  "$dest/docs/primitives.yaml"
+cp "$t/github/pull_request_template.md" "$dest/.github/"
+cp "$t/github/ISSUE_TEMPLATE/"*.md "$dest/.github/ISSUE_TEMPLATE/"
+cp "$here/.gitignore" "$dest/.gitignore"
+for f in CLAUDE.md REPORT.md; do
+  sed -e "s/{{NAME}}/$name/g" -e "s/{{ONE_LINE_DESCRIPTION}}/$desc/g" "$t/$f" > "$dest/$f"
+done
+echo "created $name in $dest; add it to projects.yaml"

@@ -1,0 +1,15 @@
+# Map of the building blocks agents combine to make features.
+# Every entry: what it is, where the code lives, which ADRs and spec decisions created or shape it.
+# Implementers update this file in the same PR that adds, extends or removes a primitive.
+
+surfaces: []      # entry points: web app, API
+storage: []       # tables, migrations, stores
+model: []         # provider interface, prompts, context assembly
+ui: []            # components: chat column, anchors, peek, branch view, map
+tooling: []       # scripts, test helpers, seed data
+
+# Example entry:
+# - name: ModelProvider
+#   what: The single door for every model call; Fake for tests, Anthropic for real runs.
+#   code: server/app/providers/
+#   decisions: [ADR 0004 D2, spec 001 §2.7]
