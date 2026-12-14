@@ -18,8 +18,11 @@ starting with "G3 approved by Yuri in chat" that links to his answer.
 import json
 import subprocess
 import sys
+import time
 
 MAX_REVIEW_ROUNDS = 4
+
+
 def gh_api(path: str) -> object:
     """GET a GitHub REST path with the gh CLI. REST only: some sessions refuse GraphQL."""
     out = subprocess.run(
@@ -43,28 +46,20 @@ def gh_list(path: str) -> list:
         page += 1
 
 
-def default_repo() -> str:
-    out = subprocess.run(
-        ["gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"],
-        check=True, capture_output=True, text=True,
-    ).stdout.strip()
-    return out
-
-
 def gh_pr(number: str, repo: str | None = None) -> dict:
     """Fetch a PR over REST and return it in the shape decide() expects."""
-    repo = repo or default_repo()
-    base = f"repos/{repo}"
+    base = f"repos/{repo}" if repo else "repos/{owner}/{repo}"  # gh fills these from the git remote
     pr = gh_api(f"{base}/pulls/{number}")
     if pr.get("mergeable") is None and pr.get("state") == "open":
-        pr = gh_api(f"{base}/pulls/{number}")  # GitHub computes mergeability lazily
+        time.sleep(3)  # GitHub computes mergeability lazily
+        pr = gh_api(f"{base}/pulls/{number}")
     sha = pr["head"]["sha"]
 
     checks = []
     for run in gh_list(f"{base}/commits/{sha}/check-runs"):
         checks.append({"name": run.get("name"), "status": run.get("status"),
                        "conclusion": run.get("conclusion")})
-    for st in gh_api(f"{base}/commits/{sha}/status").get("statuses", []):
+    for st in gh_api(f"{base}/commits/{sha}/status?per_page=100").get("statuses", []):
         checks.append({"context": st.get("context"), "state": st.get("state")})
 
     commits = [{"committedDate": c["commit"]["committer"]["date"]}
@@ -89,6 +84,7 @@ def gh_pr(number: str, repo: str | None = None) -> dict:
         "reviews": reviews,
         "commits": commits,
         "headRefName": pr["head"]["ref"],
+        "repo": base.removeprefix("repos/"),
     }
 
 
@@ -110,7 +106,7 @@ def checks_state(pr: dict) -> tuple[str, list[str]]:
         name = c.get("name") or c.get("context") or "check"
         status = (c.get("status") or "").upper()
         conclusion = (c.get("conclusion") or c.get("state") or "").upper()
-        if status in {"QUEUED", "IN_PROGRESS", "PENDING", "WAITING"} or conclusion in {"PENDING", "EXPECTED"}:
+        if status in {"QUEUED", "IN_PROGRESS", "PENDING", "WAITING", "REQUESTED"} or conclusion in {"PENDING", "EXPECTED"}:
             pending = True
         elif conclusion in {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"}:
             failing.append(name)
@@ -164,7 +160,7 @@ def decide(pr: dict) -> str:
         return f"ACTION: add exactly one label risk:low, risk:medium or risk:high to PR #{n}, matching the PR template."
 
     if pr.get("isDraft"):
-        return f"ACTION: mark PR #{n} ready for review"
+        return f"ACTION: gh api -X POST repos/{pr['repo']}/pulls/{n}/ccr/ready_for_review"
 
     if pr.get("mergeable") == "CONFLICTING":
         return f"ACTION: dispatch a fresh implementer to rebase PR #{n} on main and resolve conflicts."
@@ -196,7 +192,8 @@ def decide(pr: dict) -> str:
                 "Ask Yuri with a decision card in chat. Only after his own yes, comment "
                 "'G3 approved by Yuri in chat: <link>' on the PR and run this again.")
 
-    return f"ACTION: squash-merge PR #{n} and delete its branch"
+    return (f"ACTION: gh api -X PUT repos/{pr['repo']}/pulls/{n}/merge -f merge_method=squash "
+            f"&& gh api -X DELETE repos/{pr['repo']}/git/refs/heads/{pr['headRefName']}")
 
 
 def main() -> None:
