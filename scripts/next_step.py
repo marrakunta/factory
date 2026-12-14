@@ -10,7 +10,7 @@ Output starts with one keyword:
   NEEDS_YURI   stop this lane and add the item to "Needs you" in REPORT.md
   DONE         the PR is finished
 
-Needs the GitHub CLI (`gh`) logged in. Review verdicts are read from PR comments
+Needs the GitHub CLI (`gh`) logged in; uses only `gh api` (REST). Review verdicts are read from PR comments
 that contain "Verdict: APPROVE" or "Verdict: CHANGES" (see the review skill).
 Gate G3 approval: Yuri says yes in chat; the orchestrator then posts a PR comment
 starting with "G3 approved by Yuri in chat" that links to his answer.
@@ -20,18 +20,76 @@ import subprocess
 import sys
 
 MAX_REVIEW_ROUNDS = 4
-FIELDS = "number,state,isDraft,mergeable,labels,statusCheckRollup,comments,reviews,commits,headRefName"
-
-
-def gh_pr(number: str, repo: str | None = None) -> dict:
-    cmd = ["gh", "pr", "view", number, "--json", FIELDS]
-    if repo:
-        cmd += ["--repo", repo]
+def gh_api(path: str) -> object:
+    """GET a GitHub REST path with the gh CLI. REST only: some sessions refuse GraphQL."""
     out = subprocess.run(
-        cmd,
+        ["gh", "api", "-H", "Accept: application/vnd.github+json", path],
         check=True, capture_output=True, text=True,
     ).stdout
     return json.loads(out)
+
+
+def gh_list(path: str) -> list:
+    """GET every page of a REST list endpoint (100 per page)."""
+    items, page = [], 1
+    sep = "&" if "?" in path else "?"
+    while True:
+        batch = gh_api(f"{path}{sep}per_page=100&page={page}")
+        if isinstance(batch, dict):  # check-runs wraps its list
+            batch = batch.get("check_runs", [])
+        items += batch
+        if len(batch) < 100:
+            return items
+        page += 1
+
+
+def default_repo() -> str:
+    out = subprocess.run(
+        ["gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"],
+        check=True, capture_output=True, text=True,
+    ).stdout.strip()
+    return out
+
+
+def gh_pr(number: str, repo: str | None = None) -> dict:
+    """Fetch a PR over REST and return it in the shape decide() expects."""
+    repo = repo or default_repo()
+    base = f"repos/{repo}"
+    pr = gh_api(f"{base}/pulls/{number}")
+    if pr.get("mergeable") is None and pr.get("state") == "open":
+        pr = gh_api(f"{base}/pulls/{number}")  # GitHub computes mergeability lazily
+    sha = pr["head"]["sha"]
+
+    checks = []
+    for run in gh_list(f"{base}/commits/{sha}/check-runs"):
+        checks.append({"name": run.get("name"), "status": run.get("status"),
+                       "conclusion": run.get("conclusion")})
+    for st in gh_api(f"{base}/commits/{sha}/status").get("statuses", []):
+        checks.append({"context": st.get("context"), "state": st.get("state")})
+
+    commits = [{"committedDate": c["commit"]["committer"]["date"]}
+               for c in gh_list(f"{base}/pulls/{number}/commits")]
+    comments = [{"body": c.get("body"), "createdAt": c.get("created_at")}
+                for c in gh_list(f"{base}/issues/{number}/comments")]
+    reviews = [{"body": r.get("body"), "submittedAt": r.get("submitted_at")}
+               for r in gh_list(f"{base}/pulls/{number}/reviews")]
+
+    if pr.get("merged_at"):
+        state = "MERGED"
+    else:
+        state = "CLOSED" if pr.get("state") == "closed" else "OPEN"
+    return {
+        "number": pr["number"],
+        "state": state,
+        "isDraft": pr.get("draft", False),
+        "mergeable": "CONFLICTING" if pr.get("mergeable_state") == "dirty" else "MERGEABLE",
+        "labels": [{"name": label["name"]} for label in pr.get("labels", [])],
+        "statusCheckRollup": checks,
+        "comments": comments,
+        "reviews": reviews,
+        "commits": commits,
+        "headRefName": pr["head"]["ref"],
+    }
 
 
 def risk_of(pr: dict) -> str | None:
@@ -106,7 +164,7 @@ def decide(pr: dict) -> str:
         return f"ACTION: add exactly one label risk:low, risk:medium or risk:high to PR #{n}, matching the PR template."
 
     if pr.get("isDraft"):
-        return f"ACTION: gh pr ready {n}"
+        return f"ACTION: mark PR #{n} ready for review"
 
     if pr.get("mergeable") == "CONFLICTING":
         return f"ACTION: dispatch a fresh implementer to rebase PR #{n} on main and resolve conflicts."
@@ -138,7 +196,7 @@ def decide(pr: dict) -> str:
                 "Ask Yuri with a decision card in chat. Only after his own yes, comment "
                 "'G3 approved by Yuri in chat: <link>' on the PR and run this again.")
 
-    return f"ACTION: gh pr merge {n} --squash --delete-branch"
+    return f"ACTION: squash-merge PR #{n} and delete its branch"
 
 
 def main() -> None:
