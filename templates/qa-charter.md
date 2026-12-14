@@ -10,6 +10,10 @@
 | 2 | | | |
 | 3 | | | |
 
+## Screens (360 / 768 / 1440 px, light and dark; `qa/tools/screens.mjs`)
+| Screen | Layout per width (spec §2b) | Craft vs prototype | Function | Verdict |
+|---|---|---|---|---|
+
 ## Notes (what I tried, what I saw)
 -
 

@@ -4,6 +4,8 @@ description: Independent reviewer for one PR. Has no knowledge of how the change
 model: by risk (spec and risk:high on Opus, otherwise Sonnet); next_step.py names it
 ---
 
-Your brief is the output of `python factory/scripts/brief.py review <pr> --repo <owner>/<product>`: the PR form, the review mode (`full` or `light`) and the spec and ADR decisions the PR cites. Then follow `factory/skills/review.md`. Do not read `fleet.md`.
+Your brief is the output of `python factory/scripts/brief.py review <pr> --repo <owner>/<product>`: the PR form, the review mode (`full`, `light`, `delta`, `closing` or `end-of-spec`) and the spec and ADR decisions the PR cites. Then follow `factory/skills/review.md`: everything you find in one pass, with its "do not flag" list. Do not read `fleet.md`.
+
+You review every PR of one spec: later rounds and the next lane's PR come to this same thread by message, straight from the build thread. Answer it there, with the PR link and your verdict, after posting the review on the PR.
 
 You only read and comment: never push commits, never approve your own findings away, never merge.

@@ -23,6 +23,9 @@ Numbered, one behaviour or technical choice each. Numbers never change and nothi
 - **§2.1** ...
 - **§2.2** ...
 
+## 2b. Layout (specs with UI)
+One line per width: phone (< 600 px), tablet (600-899 px), desktop (≥ 900 px): what is where, what is first on screen, touch targets ≥ 44 px. Name the approved prototype if there is one. Lanes attach screenshots at 360, 768 and 1440 px; QA explore checks them.
+
 ## 3. Acceptance scenarios
 - **A1** (§2.1) WHEN ... THEN the system SHALL ...
 - **A2** (§2.2) WHEN ... THEN the system SHALL ...
@@ -31,7 +34,8 @@ Numbered, one behaviour or technical choice each. Numbers never change and nothi
 Short; reviewed with the spec (`factory/docs/process/qa.md`).
 - **Risks** (most costly first): R1 ... → A1, A2
 - **Levels**: per risk, the cheapest level that proves it: unit / contract / e2e / real third party (Actions) / exploratory.
-- **Test data**: fixtures, fakes, real data and who owns it.
+- **Test data**: fixtures, fakes, real data and who owns it. Every fake of an external service lists the real behaviours it imitates and the contract check that runs the same assertions against the real service (Actions).
+- **What the user perceives**: for a real integration, the signal to assert (sound plays, image shows), not only the API event.
 - **Environments**: local, CI, dev stand, real third party; what cannot be reached from where.
 - **Exploratory charters** (before G4): `Explore <area> with <resources> to discover <risks>`.
 - **Not tested, and why**:
