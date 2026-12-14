@@ -4,4 +4,4 @@
   local: ~/dev/unfold
   what: Single-window chat where any phrase can be peeked or dived into; personal AI project and first-class UX playground (B2B parked 2026-12-14).
   status: active              # setup | active | paused | done
-  current: spec 003 lanes #42, #43; then spec 004 visual style lanes #46, #47
+  current: specs 001-004 done (G4 for 003+004 accepted 2026-12-14); next spec not chosen yet
