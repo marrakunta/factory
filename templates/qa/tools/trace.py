@@ -63,9 +63,15 @@ def pending(root: Path) -> set[str]:
 
 
 def parked(root: Path) -> list[str]:
-    """Pending tags whose scenario a spec change retired: the test waits for QA to rewrite or remove it."""
+    """Tests waiting for QA: every line a lane parked (`# parked: ...`, ADR 0007 D6), live scenario or
+    not, plus pending tags whose scenario was retired. Any of them anywhere keeps G4 closed."""
+    p = root / "qa" / "pending.txt"
+    marked = set()
+    if p.exists():
+        marked = {ln.split("#")[0].strip() for ln in p.read_text().splitlines()
+                  if "# parked:" in ln and ln.split("#")[0].strip()}
     sc = scenarios(root)
-    return sorted(t for t in pending(root) if t not in sc)
+    return sorted(marked | {t for t in pending(root) if t not in sc})
 
 
 def report(root: Path, specs: list[str] | None) -> tuple[list[dict], list[str]]:
@@ -115,7 +121,7 @@ def main() -> None:
         print(f"ERROR {e}")
     left = parked(Path(a.root))
     for t in left:
-        print(f"parked {t}: its scenario was retired by a spec change; QA rewrites or removes the test before G4")
+        print(f"parked {t}: a lane parked it after a spec change; QA rewrites or removes the test before G4")
     if errors or (a.strict and (missing or pend or left)):
         sys.exit(1)
 

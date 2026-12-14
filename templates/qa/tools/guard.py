@@ -8,10 +8,10 @@ only choose which narrow set of files a PR may touch, and the reviewer checks th
 Zones:
   tests    qa/acceptance/**/*.ts     written only by QA PRs (label `qa`)
   pending  qa/pending.txt            QA PRs add or remove lines; any other PR may delete lines (or add
-                                     comments), and may add a scenario only when this PR changes that
-                                     scenario's spec (specs/NNN-*.md) and the line says why
-                                     (`S002-A12  # superseded by spec 004 §2.3`): a spec change never
-                                     waits for a QA rewrite, QA rewrites the test before G4 (ADR 0007 D6)
+                                     comments), and may park a scenario only when its own spec diff
+                                     removes, retires or rewords THAT scenario, as
+                                     `S002-A12  # parked: superseded by spec 004 §2.3`: a spec change never
+                                     waits for a QA rewrite; G4 waits until QA rewrote it (ADR 0007 D6)
   tools    other qa/**, .github/workflows/qa*   only `qa-tooling` PRs, never together with tests
 Every PR, whatever its labels:
   - files under qa/acceptance/ import only @playwright/test, node:*, qa/ helpers and shared/;
@@ -83,13 +83,44 @@ def problems(files: list[str], labels: set[str], pending_only_deleted: bool) -> 
     return out
 
 
-TAG_LINE = re.compile(r"^\s*S(\d{3})-A\d+[a-z]?\s*(#.*)?$")
+TAG_LINE = re.compile(r"^\s*S(\d{3})-(A\d+[a-z]?)\s*(#.*)?$")
+PARK = "# parked:"
+SCENARIO = re.compile(r"^- \*\*(A\d+[a-z]?)\*\*(.*)$")
+RETIRED = re.compile(r"\((?:deprecated|retired)\b|^\s*~~", re.I)  # same as trace.py
 
 
-def pending_additions(added: list[str], spec_files: list[str]) -> list[str]:
-    """Scenario lines a non-QA PR adds to qa/pending.txt that are not justified: the tag's spec must be
-    changed by this PR and the line must give the reason in a comment."""
-    changed_specs = {Path(f).name[:3] for f in spec_files if f.startswith("specs/") and f.endswith(".md")}
+def spec_scenarios(text: str) -> dict[str, str]:
+    """{'A12': text} for the live scenarios of one spec (the parser trace.py uses)."""
+    m = re.search(r"^## 3\. Acceptance scenarios\n(.*?)(?=^## |\Z)", text, re.S | re.M)
+    out = {}
+    for line in (m.group(1) if m else "").splitlines():
+        s = SCENARIO.match(line)
+        if s and not RETIRED.search(s.group(2)):
+            out[s.group(1)] = s.group(2).strip()
+    return out
+
+
+def changed_scenarios(base: str, spec_files: list[str], root: Path = Path(".")) -> set[str]:
+    """'S002-A12' for every scenario this PR removes, retires or rewords (base vs head of each spec)."""
+    out = set()
+    for f in spec_files:
+        name = Path(f).name
+        if not (f.startswith("specs/") and re.match(r"\d{3}-.*\.md$", name)):
+            continue
+        try:
+            before = spec_scenarios(git("show", f"{base}:{f}"))
+        except subprocess.CalledProcessError:
+            before = {}  # a new spec: nothing of it can have a QA test to park
+        head = root / f
+        after = spec_scenarios(head.read_text()) if head.exists() else {}
+        out |= {f"S{name[:3]}-{a}" for a, text in before.items() if after.get(a) != text}
+    return out
+
+
+def pending_additions(added: list[str], changed: set[str]) -> list[str]:
+    """Scenario lines a non-QA PR adds to qa/pending.txt that are not justified (ADR 0007 D6): the PR's
+    own spec diff must remove, retire or reword that very scenario, and the line must say
+    `# parked: <why>`, so trace.py and next_step.py hold G4 until QA rewrites the test."""
     out = []
     for ln in added:
         if not ln.split("#")[0].strip():
@@ -97,11 +128,13 @@ def pending_additions(added: list[str], spec_files: list[str]) -> list[str]:
         m = TAG_LINE.match(ln)
         if not m:
             out.append(f"qa/pending.txt: {ln.strip()!r} is not one scenario tag like S002-A12")
-        elif m.group(1) not in changed_specs:
-            out.append(f"qa/pending.txt: {ln.split('#')[0].strip()} can be parked only by a PR that changes spec "
-                       f"{m.group(1)}; a failing QA test is a bug in the lane until QA says otherwise")
-        elif not (m.group(2) or "").lstrip("#").strip():
-            out.append(f"qa/pending.txt: {ln.strip()} needs a reason, e.g. `# superseded by spec 004 §2.3`")
+            continue
+        tag = f"S{m.group(1)}-{m.group(2)}"
+        if tag not in changed:
+            out.append(f"qa/pending.txt: {tag} can be parked only by a PR whose spec diff changes, retires or removes "
+                       f"that scenario; a failing QA test is a bug in the lane until QA says otherwise")
+        elif not (m.group(3) or "").startswith(PARK) or not m.group(3)[len(PARK):].strip():
+            out.append(f"qa/pending.txt: {ln.strip()} must read `{tag}  {PARK} superseded by spec NNN §x.y`")
     return out
 
 
@@ -142,7 +175,7 @@ def main() -> None:
     # Adding comment or blank lines (the file's header) is harmless. A lane may park a scenario only
     # when it changes that scenario's spec (pending_additions); anything else is refused.
     added_pending = [ln for _, ln in added_lines(a.base, PENDING)] if PENDING in files else []
-    parked = [] if "qa" in labels else pending_additions(added_pending, files)
+    parked = [] if "qa" in labels else pending_additions(added_pending, changed_scenarios(a.base, files))
     found = problems(files, labels, True) + parked + flip_problems(files, Path(".")) + import_problems(Path(".")) + disable_problems(added_lines(a.base))
     for p in found:
         print(f"ERROR {p}")

@@ -17,10 +17,9 @@ reviewer sees logic that escaped mutation. `Stryker disable` comments are refuse
 Scope (factory docs/process/ci-time.md, ADR 0007): on a pull request only the CHANGED LINES are mutated
 (TypeScript: Stryker line ranges; Python: mutmut on the functions and methods those lines touch), so a
 one-line fix in a 1000-line file costs seconds, not ten minutes, and old debt elsewhere in the file
-does not block the lane. Whole files are mutated on main after a merge and weekly (`--report-only`:
-the score is shown and annotated, it never turns main red).
+does not block the lane. Whole files are mutated weekly and once before G4 by qa-mutation-full.yml
+(`--report-only`: the score is shown and annotated, it never turns main red).
 Usage: python qa/tools/mutate_changed.py --base origin/main                (changed lines; the PR gate)
-       python qa/tools/mutate_changed.py --base HEAD~1 --scope files --report-only   (after a merge)
        python qa/tools/mutate_changed.py --all --report-only                 (weekly baseline of every file)
 Writes <node_dir>/reports/mutation/mutation.json (Stryker) and <python dir>/mutants/ (mutmut), prints the score.
 """
@@ -89,7 +88,9 @@ def py_functions(source: str, ranges: list[Range]) -> list[str]:
     """mutmut 3 names a mutant after its top-level function (x_name) or method (xǁClassǁname).
     Return those names for the functions and methods that the ranges touch."""
     import ast
-    hit = lambda n: any(s <= n.end_lineno and n.lineno <= e for s, e in ranges)  # noqa: E731
+    def hit(n) -> bool:  # a decorator line belongs to the function it decorates
+        start = min([n.lineno] + [d.lineno for d in getattr(n, "decorator_list", [])])
+        return any(s <= n.end_lineno and start <= e for s, e in ranges)
     fn = (ast.FunctionDef, ast.AsyncFunctionDef)
     names = []
     for node in ast.parse(source).body:

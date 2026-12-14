@@ -64,6 +64,11 @@ class TraceTest(unittest.TestCase):
         self.assertEqual(errors, [])
 
 
+    def test_parked_live_scenario_is_listed(self):
+        d = self.tree('test("@S001-A1 x", () => {})', "S001-A1  # parked: superseded by spec 004 §2.3\nS001-A10b  # lane T2\n")
+        self.assertEqual(trace.parked(d), ["S001-A1"])
+
+
 class GuardTest(unittest.TestCase):
     def test_lane_pr_cannot_touch_qa(self):
         self.assertEqual(guard.problems(["web/a.ts"], set(), True), [])
@@ -71,15 +76,38 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(len(guard.problems([".github/workflows/qa.yml"], {"risk:low"}, True)), 1)
         self.assertEqual(len(guard.problems(["qa/mutation.json"], set(), True)), 1)
 
-    def test_lane_may_park_a_scenario_only_with_its_spec_change(self):
+    def test_lane_may_park_only_a_scenario_its_spec_diff_changes(self):
         f = guard.pending_additions
-        specs = ["specs/002-ui-look.md", "specs/004-listener.md", "web/src/a.ts"]
-        self.assertEqual(f(["S002-A12  # superseded by spec 004 §2.3", "# note", ""], specs), [])
-        self.assertIn("changes spec 001", f(["S001-A3  # flaky"], specs)[0])        # its spec is untouched
-        self.assertIn("needs a reason", f(["S002-A12"], specs)[0])
-        self.assertIn("needs a reason", f(["S002-A12  #  "], specs)[0])
-        self.assertIn("not one scenario tag", f(["S002-A12 S002-A13 # x"], specs)[0])
-        self.assertIn("changes spec 002", f(["S002-A1 # x"], ["docs/specs/002-x.md"])[0])  # only specs/ counts
+        changed = {"S002-A12"}
+        self.assertEqual(f(["S002-A12  # parked: superseded by spec 004 §2.3", "# note", ""], changed), [])
+        self.assertIn("changes, retires or removes", f(["S002-A11  # parked: x"], changed)[0])  # same spec, unchanged scenario
+        self.assertIn("changes, retires or removes", f(["S001-A3  # parked: flaky"], changed)[0])
+        self.assertIn("# parked:", f(["S002-A12"], changed)[0])
+        self.assertIn("# parked:", f(["S002-A12  # superseded"], changed)[0])
+        self.assertIn("# parked:", f(["S002-A12  # parked:  "], changed)[0])
+        self.assertIn("not one scenario tag", f(["S002-A12 S002-A13 # parked: x"], changed)[0])
+
+    def test_changed_scenarios_compares_base_and_head(self):
+        import subprocess
+        spec = "# s\n## 3. Acceptance scenarios\n- **A1** WHEN a THEN b.\n- **A2** WHEN c THEN d.\n- **A3** WHEN e THEN f.\n## 4. x\n"
+        with tempfile.TemporaryDirectory() as d:
+            run = lambda *c: subprocess.run(c, cwd=d, check=True, capture_output=True)  # noqa: E731
+            run("git", "init", "-q"); run("git", "config", "user.email", "t@t"); run("git", "config", "user.name", "t")
+            (Path(d) / "specs").mkdir()
+            (Path(d) / "specs/002-x.md").write_text(spec)
+            run("git", "add", "."); run("git", "commit", "-qm", "base")
+            head = spec.replace("WHEN c THEN d.", "WHEN c THEN e.").replace("- **A3** WHEN", "- **A3** (deprecated) WHEN") + "tail edit\n"
+            (Path(d) / "specs/002-x.md").write_text(head)
+            (Path(d) / "specs/004-new.md").write_text(spec)
+            run("git", "add", "."); run("git", "commit", "-qm", "head")
+            cwd = Path.cwd()
+            try:
+                import os
+                os.chdir(d)
+                got = guard.changed_scenarios("HEAD~1", ["specs/002-x.md", "specs/004-new.md", "web/a.ts"], Path(d))
+            finally:
+                os.chdir(cwd)
+        self.assertEqual(got, {"S002-A2", "S002-A3"})  # reworded and retired; A1 untouched; a new spec parks nothing
 
     def test_lane_pr_may_only_delete_pending_lines(self):
         self.assertEqual(guard.problems(["qa/pending.txt"], set(), True), [])
@@ -174,6 +202,7 @@ class MutationTest(unittest.TestCase):
         self.assertEqual(f(src, [(8, 12)]), ["x_b", "xǁCǁm"])
         self.assertEqual(f(src, [(1, 2)]), [])  # imports and constants: nothing mutmut mutates
         self.assertEqual(f(src, [(15, 15)]), ["xǁCǁn"])
+        self.assertEqual(f("@cache\ndef d():\n    return 1\n", [(1, 1)]), ["x_d"])  # a decorator line
 
     def test_python_targets_modules_and_status_counts(self):
         conf = {"mutate": [], "python": {"dir": "server", "mutate": ["server/app/*.py", "server/app/providers/*.py"],

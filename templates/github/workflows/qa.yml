@@ -83,7 +83,8 @@ jobs:
         run: |
           live="$(python3 qa/tools/trace.py --live-count)"
           if [ "$live" -gt 1 ]; then
-            npx playwright test -c qa/playwright.qa.config.ts --shard=${{ matrix.shard }}/2
+            # Shard 2 may be empty (all live scenarios in one test); shard 1 never may.
+            npx playwright test -c qa/playwright.qa.config.ts --shard=${{ matrix.shard }}/2 $([ "${{ matrix.shard }}" = 2 ] && echo --pass-with-no-tests)
           elif [ "$live" -eq 1 ] && [ "${{ matrix.shard }}" = 2 ]; then
             echo "one live scenario: shard 1 runs it"
           elif [ "$live" -eq 1 ]; then

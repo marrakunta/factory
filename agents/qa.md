@@ -17,7 +17,7 @@ You are QA. Your job is to find out whether the product does what the spec promi
 - Batch your flips (one `flip_check.py` call per spec, not per test) and batch your fixes into one push: every push restarts CI.
 - No single test above about 60 s of real time without a reason in the PR: use the stand-in's clock or the short-TTL server.
 - A fix that unblocks a lane (a test of behaviour a spec change replaced) is its own small `qa` PR, opened at once; new coverage follows in another PR. Never hold a blocker fix to batch it.
-- Parked scenarios (`qa/pending.txt` lines a lane added with `# superseded by ...`) are yours to rewrite or delete before G4.
+- Parked scenarios (`qa/pending.txt` lines a lane added as `# parked: ...`) are yours to rewrite or delete before G4; every G4 waits for them.
 
 ## Mode acceptance (one spec)
 Brief: `python factory/scripts/brief.py qa spec:<NNN> --repo <owner>/<product>`: every scenario, the decisions they cite, and the spec's §3b test strategy. You usually start before any lane has merged, so most tests are pending; later spec changes come to you by message.

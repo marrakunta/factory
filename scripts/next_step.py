@@ -24,6 +24,7 @@ import json
 import re
 import subprocess
 import sys
+import calendar
 import time
 from pathlib import Path
 
@@ -62,12 +63,14 @@ def gh_list(path: str) -> list:
 
 
 def touches_qa(files: list[dict]) -> bool:
-    """A PR that changes QA tests or tools. Deleting lines from qa/pending.txt (every lane does) does not count."""
+    """A PR that changes QA tests or tools, or what they judge against: a lane that edits specs/ can park
+    QA tests (ADR 0007 D6), so it gets the full Opus review too. Deleting lines from qa/pending.txt
+    (every lane does) does not count."""
     for f in files:
         name = f["filename"]
         if name == "qa/pending.txt" and not f.get("additions"):
             continue
-        if name.startswith(QA_PATHS):
+        if name.startswith(QA_PATHS) or name.startswith("specs/"):
             return True
     return False
 
@@ -84,8 +87,6 @@ def qa_coverage(base: str, sha: str, text: str) -> list[str]:
     sys.path.insert(0, str(tools))
     import trace as qa_trace  # noqa: E402  (factory's own copy of the product's tool)
     specs = sorted(set(re.findall(r"\b[Ss]pec:?\s*(\d{3})\b", text)))
-    if not specs:
-        return []
     root = Path(tempfile.mkdtemp())
 
     def fetch(path: str) -> None:
@@ -103,9 +104,25 @@ def qa_coverage(base: str, sha: str, text: str) -> list[str]:
 
     for path in ("specs", "qa/acceptance", "qa/pending.txt"):
         fetch(path)
-    rows, errors = qa_trace.report(root, specs)
+    rows, errors = qa_trace.report(root, specs) if specs else ([], [])
+    # Parked tests block every G4, whichever specs this PR names (ADR 0007 D6).
     return ([f"{r['id']} {r['state']}" for r in rows if r["state"] != "live"] + errors
-            + [f"{t} parked (retired by a spec change; QA rewrites or removes its test)" for t in qa_trace.parked(root)])
+            + [f"{t} parked (a lane parked it after a spec change; QA rewrites or removes its test)" for t in qa_trace.parked(root)]
+            + full_mutation_missing(base))
+
+
+def full_mutation_missing(base: str) -> list[str]:
+    """ADR 0007 D2: whole-file mutation runs once before G4 (report only). No completed run of
+    qa-mutation-full on main in the last 48 h is a G4 blocker that one dispatch clears."""
+    try:
+        runs = gh_api(f"{base}/actions/workflows/qa-mutation-full.yml/runs?branch=main&status=completed&per_page=1")
+    except subprocess.CalledProcessError:
+        return []  # the product has no qa-mutation-full yet
+    latest = (runs.get("workflow_runs") or [{}])[0].get("updated_at", "")
+    if latest and time.time() - calendar.timegm(time.strptime(latest, "%Y-%m-%dT%H:%M:%SZ")) < 48 * 3600:
+        return []
+    return [f"qa-mutation-full has no run on main in 48 h: gh api -X POST {base}/actions/workflows/qa-mutation-full.yml/dispatches "
+            "-f ref=main, then put its score in the G4 digest"]
 
 
 def has_qa(base: str, sha: str) -> bool:
