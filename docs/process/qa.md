@@ -32,7 +32,7 @@ The spec reviewer checks §3b like any section: a scenario with no level, or a r
 
 ## 3. Test-quality checks in CI (every PR)
 - `qa-guard` (`qa-guard.yml`, `pull_request_target`): runs `guard.py` and the workflow **from the base branch**, the PR only as data, so a PR cannot weaken the check that judges it. Zones: `qa/acceptance/` only in `qa` PRs; `qa/pending.txt` additions only in `qa` PRs (others may only delete lines); other `qa/**` and `qa*` workflows only in `qa-tooling` PRs, never together with tests. Every PR: black-box imports in `qa/acceptance/`, no added `Stryker disable` outside `qa/`. Labels are the author's claim, not proof: the reviewer checks the file list against the label.
-- `qa-trace`: `trace.py` maps each scenario to QA test titles (not comments, not skipped tests): live, pending, missing. A spec whose status says "pending acceptance" is always strict, so the last lane's PR (which sets "pending acceptance") cannot merge while any of its scenarios is pending or missing: G4 cannot start without 100% live coverage.
+- `qa-trace`: `trace.py` maps each scenario to QA test titles (not comments, not skipped tests): live, pending, missing. The G4 condition is checked from factory, where no implementer can edit it: `next_step.py` treats a PR that changes `PRODUCT.md` as a spec's last lane, reads the spec and `qa/` at the PR head, and gives no review (so no merge, no G4) while any scenario of the specs it names is pending or missing.
 - `test_smells.py` on changed test files: no assertion, tautologies (`expect(true)`, `expect(x).toBe(x)`), snapshot-only, unexplained skips are errors; weak-only assertions, sleeps and over-mocking are warnings for the reviewer.
 - `qa-mutation`: Stryker mutates only the logic files the PR changed (`qa/mutation.json`) and runs the unit tests against each mutant. Fails below `break` in total (start 60%) or below `file_floor` for any one file (40%). It lists changed source files that no glob covers, so logic cannot hide outside the globs. Surviving mutants are in the report: the reviewer reads them as "this line has no real test".
 - `qa-acceptance`: the QA tests that are live.
@@ -52,6 +52,6 @@ Counted in worker threads for a 3-lane spec (SC Radio spec 001: 1 spec review, 3
 | Variant | Extra threads per spec | Extra in % of threads | Independence |
 |---|---|---|---|
 | QA thread per lane, each with its own review | +3 QA, +3 reviews, +1 explore = +7 | about +75% | high |
-| **One QA thread per spec (default)** | +1 QA, +1 review, +1 explore = +3 | about +33% (QA and explore on Sonnet) | highest: tests written before code exists |
+| **One QA thread per spec (default)** | +1 QA, +1 review, +1 explore = +3, plus fix rounds and test-vs-spec disputes | +33% to +50% (QA and explore on Sonnet) | highest: tests written before code exists |
 | QA only for `risk:medium`/`high` lanes | +0 to +3 | 0-33% | partial: low-risk lanes judged by their own tests |
 CI minutes: mutation runs only on PRs that change logic files and only on those files (the whole SC Radio logic took 5 min on 4 cores; a lane is usually 1-3 files, about 1-3 min). Opus only for reviews of `qa/` PRs and if a QA thread fails twice on one scenario.

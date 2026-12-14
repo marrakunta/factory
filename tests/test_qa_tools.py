@@ -50,13 +50,6 @@ class TraceTest(unittest.TestCase):
         self.assertEqual({r["id"]: r["state"] for r in rows},
                          {"S001-A1": "missing", "S001-A2": "live", "S001-A10b": "missing"})
 
-    def test_finished_spec_is_always_strict(self):
-        d = self.tree('test("@S001-A1 x", () => {});')
-        spec = d / "specs" / "001-x.md"
-        self.assertEqual(trace.finished_specs(d), [])
-        spec.write_text(spec.read_text().replace("# Spec 001: X", "# Spec 001: X\n\n- Status: Approved, pending acceptance"))
-        self.assertEqual(trace.finished_specs(d), ["001"])
-
     def test_unknown_tag_and_orphan_pending_are_errors(self):
         d = self.tree('test("@S001-A3 retired", () => {})', "S001-A2\n")
         _, errors = trace.report(d, None)

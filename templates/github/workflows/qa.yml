@@ -50,7 +50,13 @@ jobs:
         run: npm ci && npx playwright install --with-deps chromium && npm run build
       - name: QA acceptance tests (pending scenarios skipped)
         working-directory: ${{ env.WORKDIR }}
-        run: npx playwright test -c qa/playwright.qa.config.ts --pass-with-no-tests
+        # Zero tests may pass only while no scenario is live yet (everything pending or not written).
+        run: |
+          if [ "$(python3 qa/tools/trace.py --live-count)" -gt 0 ]; then
+            npx playwright test -c qa/playwright.qa.config.ts
+          else
+            npx playwright test -c qa/playwright.qa.config.ts --pass-with-no-tests
+          fi
         env:
           CI: "true"
 
