@@ -1,0 +1,16 @@
+---
+name: weed
+description: Weekly documentation weeding for every active product and for factory. Run by the weekly scheduled thread.
+---
+
+# Weed: keep the documents true
+
+Read `fleet.md` and `projects.yaml`. For each product with `status: active`, then for `factory`, on a fresh branch `weed/<yyyy-mm-dd>`:
+
+1. **Decisions.** In `docs/adr/` and `specs/`: every Status is true. Every replaced decision is marked `superseded by ...` and its replacement says `supersedes ...`; dropped ones say `deprecated`. Check `git log` for deleted or renumbered decisions and restore them with a marker.
+2. **PRODUCT.md.** Matches what is on main (read the merged specs marked Done and the last merged PRs), describes no plans, fits on one page, plain Russian. Trim, do not expand.
+3. **REPORT.md.** Follows the section order in `fleet.md`; closed lanes and answered questions are gone; counts are current.
+4. **Pointers.** `CLAUDE.md`, `README.md`, `docs/primitives.yaml`: every path and link points to something that exists.
+5. **Friction.** Group open `friction` issues; for each group propose one improvement as a separate PR (product repo for tooling, tests and docs; `factory` for process).
+
+Rules: documents only, never product code. Never delete a decision. Never pass a gate. One PR per repo, labelled `risk:low`, then drive it with `scripts/next_step.py` (a fresh reviewer thread reviews it). If a repo needs nothing, open no PR and add one line under "Done since last report" in its `REPORT.md`: `Weeding <date>: nothing to fix`. End with one short message to the project chat: what was fixed, links.

@@ -5,18 +5,17 @@ Yuri's software factory: one orchestrator, many products. The process is in `fle
 | Path | What |
 |---|---|
 | `fleet.md` | The process: roles, gates, lanes, merge policy, REPORT format |
-| `skills/` | grill (idea → ADR), spec (ADR → spec), review (PR → verdict) |
+| `skills/` | grill (idea → ADR), spec (ADR → spec), review (PR → verdict), weed (weekly doc weeding) |
 | `agents/` | implementer and reviewer instructions |
 | `scripts/next_step.py` | Prints the one next action for a PR |
 | `scripts/bootstrap_product.sh` | Lays out a new product folder from `templates/` |
 | `scripts/setup_labels.sh` | Creates the labels a product repo needs |
-| `scripts/lane.sh` | Worktrees for running a lane in Claude Code locally |
 | `templates/` | Starting files for every product |
 | `projects.yaml` | The products the factory runs |
 | `docs/adr/` | Decisions about the factory itself |
 
 ## Talking to the orchestrator
-Use the "Factory" project in Claude. Start a chat with, for example: "Continue unfold" or "Grill me on <feature> for unfold".
+Use the "Factory" project in Claude. Write in the project chat, for example: "Continue unfold" or "Grill me on <feature> for unfold". Every lane and review runs as its own thread in the project.
 
 ## Yuri's four gates
 | Gate | You | How |
@@ -26,4 +25,6 @@ Use the "Factory" project in Claude. Start a chat with, for example: "Continue u
 | G3 High risk | allow a risky change | yes on a decision card in chat |
 | G4 Acceptance | accept a finished spec | click through the demo in REPORT.md, then yes on a card |
 
-You never merge or comment on PRs; the orchestrator merges after your yes.
+You never merge or comment on PRs; the orchestrator merges after your yes. Each card is a short digest: what we decide, what you will see, the recommendation.
+
+The only product document to read is each product's `PRODUCT.md` (how it works now); status is in its `REPORT.md`.

@@ -9,10 +9,10 @@ There is no separate plan document. The spec says what to build, why, how we wil
 
 1. Read the ADRs it implements, related specs and `docs/primitives.yaml`.
 2. Copy `specs/0000-template.md` to `specs/NNN-name.md` and fill every section.
-3. **Numbered decisions** (`§1.1`, `§1.2`, ...): one behaviour or technical choice each. Every decision must be checkable by a test or a demo step. Code will cite them (`// spec 003 §1.2`), so numbers never change; a removed decision is marked `deprecated by §x.y`, not deleted.
+3. **Numbered decisions** (`§1.1`, `§1.2`, ...): one behaviour or technical choice each. Every decision must be checkable by a test or a demo step. Code will cite them (`// spec 003 §1.2`), so numbers never change. Nothing is deleted: a replaced decision is marked `superseded by spec NNN §x.y` (the new one says `supersedes ...`), a dropped one `deprecated`. A changed behaviour is a spec PR before any code PR.
 4. **Acceptance scenarios** in EARS form: `WHEN <trigger> THEN the system SHALL <outcome>`. At least one per user-visible decision, including failure and empty states.
 5. **Primitives touched**: which existing ones are reused or extended, which are new and why.
-6. **Tasks**: small enough for one lane (about one PR each), with ids `T1`, `T2`, dependencies and the decisions each covers. Mark each task's expected risk (low, medium, high).
+6. **Tasks**: small enough for one lane (about one PR each), with ids `T1`, `T2`, dependencies and the decisions each covers. Mark each task's expected risk (low, medium, high). The last task also updates `PRODUCT.md`.
 7. Add one Mermaid diagram of the parts the feature touches.
 8. Write in plain technical English: short sentences, one idea each, no filler.
 9. Open a PR titled `Spec NNN: <name>`; the orchestrator runs a spec review before gate G2.
