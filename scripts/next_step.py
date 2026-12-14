@@ -31,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import door_check  # noqa: E402
 
 MAX_REVIEW_ROUNDS = 3  # round 3 is a closing round: only the open P1s of round 2 (ADR 0006 D2)
-END_OF_SPEC_LABEL = "review:end-of-spec"  # ADR 0006 D4: experiment, one spec at a time
+END_OF_SPEC_LABEL = "review:end-of-spec"  # ADR 0006 D5: experiment, one spec at a time
 LIGHT_REVIEW_MAX_LINES = 400  # risk:low PRs at or under this many changed lines get a light review
 WAIT_POLL_SECONDS = 30
 QA_PATHS = ("qa/", ".github/workflows/qa")  # docs/process/qa.md: QA-owned files get a full Opus review
@@ -212,8 +212,8 @@ def latest_checks(checks: list[dict]) -> list[dict]:
         if name is None:
             rest.append(c)
             continue
-        key = (c.get("startedAt") or "", c.get("id") or 0)
-        if name not in newest or key >= (newest[name].get("startedAt") or "", newest[name].get("id") or 0):
+        # Check-run ids only grow; startedAt can be empty while a newer run is queued.
+        if name not in newest or (c.get("id") or 0) >= (newest[name].get("id") or 0):
             newest[name] = c
     return list(newest.values()) + rest
 
@@ -337,7 +337,7 @@ def fixes_need_no_rereview(pr: dict) -> bool:
 
 
 def end_of_spec(pr: dict) -> bool:
-    """ADR 0006 D4 experiment: the spec's risk:low lanes skip per-lane review; its last lane gets one
+    """ADR 0006 D5 experiment: the spec's risk:low lanes skip per-lane review; its last lane gets one
     Opus review of the whole spec. Never for medium/high, spec or QA PRs."""
     return (any(lb.get("name") == END_OF_SPEC_LABEL for lb in pr.get("labels", []))
             and risk_of(pr) == "low" and not is_spec_pr(pr) and not pr.get("touchesQa"))
@@ -410,7 +410,7 @@ def decide(pr: dict) -> str:
     if not current and all_verdicts and fixes_need_no_rereview(pr):
         current = ["APPROVE"]  # P2/P3 fixes on risk:low: CI green is enough (ADR 0003 D9)
     if not current and not all_verdicts and end_of_spec(pr) and not pr.get("lastLane"):
-        current = ["APPROVE"]  # ADR 0006 D4: reviewed once, with the whole spec, in its last lane
+        current = ["APPROVE"]  # ADR 0006 D5: reviewed once, with the whole spec, in its last lane
     if not current:
         if is_spec_pr(pr) and pr.get("doorProblems"):
             return (f"ACTION: send to the thread that opened PR #{n}: mark one-way doors in the spec "

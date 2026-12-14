@@ -17,13 +17,15 @@ Usage (in a workflow step, with GH_TOKEN set for the push case):
 Prints the decision and appends `heavy=true|false` to $GITHUB_OUTPUT when it is set.
 """
 import argparse
-import fnmatch
 import json
 import os
 import subprocess
 import sys
 
-DOCS = ["*.md", "docs/*", "LICENSE", ".github/ISSUE_TEMPLATE/*", ".github/pull_request_template.md"]
+# Markdown counts as docs only at the repo root or under these folders: a .md elsewhere may be
+# read by the product at runtime (a prompt, a copy template) and must get a full run.
+DOC_DIRS = ("docs/", "specs/", ".github/ISSUE_TEMPLATE/")
+DOC_FILES = {"LICENSE", ".github/pull_request_template.md"}
 
 
 def git(*args: str) -> str:
@@ -37,7 +39,9 @@ def gh(path: str) -> object:
 
 
 def is_docs(path: str) -> bool:
-    return any(fnmatch.fnmatch(path, g) for g in DOCS)
+    if path in DOC_FILES or path.startswith(DOC_DIRS):
+        return True
+    return "/" not in path and path.endswith(".md")
 
 
 def docs_only(files: list[str]) -> bool:
@@ -56,7 +60,7 @@ def latest_conclusion(runs: list[dict], name: str) -> str | None:
     mine = [r for r in runs if r.get("name") == name]
     if not mine:
         return None
-    return max(mine, key=lambda r: (r.get("started_at") or "", r.get("id") or 0)).get("conclusion")
+    return max(mine, key=lambda r: r.get("id") or 0).get("conclusion")  # ids only grow
 
 
 def push_decision(repo: str, check: str) -> tuple[bool, str]:

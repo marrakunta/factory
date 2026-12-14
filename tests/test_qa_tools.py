@@ -227,6 +227,12 @@ class CiScopeTest(unittest.TestCase):
         self.assertFalse(ci_scope.docs_only(["Makefile"]))
         self.assertFalse(ci_scope.docs_only([]))
 
+    def test_markdown_outside_doc_folders_runs_everything(self):
+        # factory#18 review: a .md the product reads at runtime is code, not docs.
+        self.assertFalse(ci_scope.docs_only(["app/x.md"]))
+        self.assertFalse(ci_scope.docs_only(["server/app/prompts/system.md"]))
+        self.assertTrue(ci_scope.docs_only(["REPORT.md", ".github/pull_request_template.md", "LICENSE"]))
+
     def test_latest_conclusion(self):
         runs = [{"name": "qa-acceptance", "conclusion": "failure", "started_at": "1", "id": 1},
                 {"name": "qa-acceptance", "conclusion": "success", "started_at": "2", "id": 2},
