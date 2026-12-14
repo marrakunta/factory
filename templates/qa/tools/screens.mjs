@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* global process, console, URL, document, window */
 // Screenshots of the given pages at phone, tablet and desktop width, light and dark (factory ADR 0006 D6).
 // Lanes attach them to UI PRs; QA explore scores them against the spec's layout (§2b) and the prototype.
 //
@@ -52,10 +53,17 @@ for (const path of paths.length ? paths : ["/"]) {
       page.on("pageerror", (e) => errors.push(String(e)));
       const file = join(out, `${slug(path)}-${size.name}-${theme}.png`);
       try {
-        await page.goto(new URL(path, base).toString(), { waitUntil: "networkidle", timeout: 30_000 });
+        await page.goto(new URL(path, base).toString(), {
+          waitUntil: "networkidle",
+          timeout: 30_000,
+        });
         await page.screenshot({ path: file, fullPage: full });
-        const wide = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-        console.log(`${file}${wide ? "  WARNING horizontal scroll" : ""}${errors.length ? `  console errors: ${errors.join(" | ")}` : ""}`);
+        const wide = await page.evaluate(
+          () => document.documentElement.scrollWidth > window.innerWidth,
+        );
+        console.log(
+          `${file}${wide ? "  WARNING horizontal scroll" : ""}${errors.length ? `  console errors: ${errors.join(" | ")}` : ""}`,
+        );
       } catch (e) {
         failed += 1;
         console.log(`${file}  FAILED ${e.message.split("\n")[0]}`);
