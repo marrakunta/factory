@@ -1,0 +1,50 @@
+# Whole-file mutation baseline (factory docs/process/ci-time.md rule 6, ADR 0007). Pull requests
+# mutate only their changed lines (qa.yml, qa-mutation); this run scores every logic file, so debt
+# and tests weakened elsewhere still show up. Report only: it never turns main red. Weekly, and once
+# before G4: `gh api -X POST repos/<owner>/<product>/actions/workflows/qa-mutation-full.yml/dispatches -f ref=main`.
+# The score is a check annotation (title qa-mutation) and goes into the G4 digest "Качество".
+name: qa-mutation-full
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 4 * * 1"
+
+permissions:
+  contents: read
+
+env:
+  WORKDIR: "{{WORKDIR}}"   # where qa/ and specs/ live (repo root: ".")
+  NODE_DIR: "{{WORKDIR}}"  # where package.json lives; differs in a monorepo (e.g. "app")
+
+jobs:
+  mutation:
+    name: qa-mutation-full
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ${{ env.NODE_DIR }}/package-lock.json
+      - working-directory: ${{ env.NODE_DIR }}
+        run: npm ci
+      - name: Mutation score of every logic file (report only)
+        working-directory: ${{ env.WORKDIR }}
+        run: |
+          set +e
+          python3 qa/tools/mutate_changed.py --all --report-only > mutation.log 2>&1
+          rc=$?
+          cat mutation.log
+          echo "### $(grep -E 'Mutation score|mutation: no' mutation.log | tail -1)" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutation-report-full
+          path: ${{ env.NODE_DIR }}/reports/mutation/
+          if-no-files-found: ignore

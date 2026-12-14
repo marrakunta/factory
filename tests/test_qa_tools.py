@@ -58,12 +58,56 @@ class TraceTest(unittest.TestCase):
         self.assertEqual(len(errors), 2)
 
 
+    def test_retired_scenario_parked_in_pending_is_not_an_error(self):
+        d = self.tree('test("@S001-A3 retired by a spec change", () => {})', "S001-A3  # superseded by spec 002\n")
+        _, errors = trace.report(d, None)
+        self.assertEqual(errors, [])
+
+
+    def test_parked_live_scenario_is_listed(self):
+        d = self.tree('test("@S001-A1 x", () => {})', "S001-A1  # parked: superseded by spec 004 §2.3\nS001-A10b  # lane T2\n")
+        self.assertEqual(trace.parked(d), ["S001-A1"])
+
+
 class GuardTest(unittest.TestCase):
     def test_lane_pr_cannot_touch_qa(self):
         self.assertEqual(guard.problems(["web/a.ts"], set(), True), [])
         self.assertEqual(len(guard.problems(["web/a.ts", "qa/acceptance/a.qa.ts"], set(), True)), 1)
         self.assertEqual(len(guard.problems([".github/workflows/qa.yml"], {"risk:low"}, True)), 1)
         self.assertEqual(len(guard.problems(["qa/mutation.json"], set(), True)), 1)
+
+    def test_lane_may_park_only_a_scenario_its_spec_diff_changes(self):
+        f = guard.pending_additions
+        changed = {"S002-A12"}
+        self.assertEqual(f(["S002-A12  # parked: superseded by spec 004 §2.3", "# note", ""], changed), [])
+        self.assertIn("changes, retires or removes", f(["S002-A11  # parked: x"], changed)[0])  # same spec, unchanged scenario
+        self.assertIn("changes, retires or removes", f(["S001-A3  # parked: flaky"], changed)[0])
+        self.assertIn("# parked:", f(["S002-A12"], changed)[0])
+        self.assertIn("# parked:", f(["S002-A12  # superseded"], changed)[0])
+        self.assertIn("# parked:", f(["S002-A12  # parked:  "], changed)[0])
+        self.assertIn("not one scenario tag", f(["S002-A12 S002-A13 # parked: x"], changed)[0])
+
+    def test_changed_scenarios_compares_base_and_head(self):
+        import subprocess
+        spec = "# s\n## 3. Acceptance scenarios\n- **A1** WHEN a THEN b.\n- **A2** WHEN c THEN d.\n- **A3** WHEN e THEN f.\n## 4. x\n"
+        with tempfile.TemporaryDirectory() as d:
+            run = lambda *c: subprocess.run(c, cwd=d, check=True, capture_output=True)  # noqa: E731
+            run("git", "init", "-q"); run("git", "config", "user.email", "t@t"); run("git", "config", "user.name", "t")
+            (Path(d) / "specs").mkdir()
+            (Path(d) / "specs/002-x.md").write_text(spec)
+            run("git", "add", "."); run("git", "commit", "-qm", "base")
+            head = spec.replace("WHEN c THEN d.", "WHEN c THEN e.").replace("- **A3** WHEN", "- **A3** (deprecated) WHEN") + "tail edit\n"
+            (Path(d) / "specs/002-x.md").write_text(head)
+            (Path(d) / "specs/004-new.md").write_text(spec)
+            run("git", "add", "."); run("git", "commit", "-qm", "head")
+            cwd = Path.cwd()
+            try:
+                import os
+                os.chdir(d)
+                got = guard.changed_scenarios("HEAD~1", ["specs/002-x.md", "specs/004-new.md", "web/a.ts"], Path(d))
+            finally:
+                os.chdir(cwd)
+        self.assertEqual(got, {"S002-A2", "S002-A3"})  # reworded and retired; A1 untouched; a new spec parks nothing
 
     def test_lane_pr_may_only_delete_pending_lines(self):
         self.assertEqual(guard.problems(["qa/pending.txt"], set(), True), [])
@@ -143,6 +187,23 @@ class MutationTest(unittest.TestCase):
         self.assertEqual(mutate_changed.targets(files, self.CONF), ["server/src/hub.ts"])
         self.assertEqual(mutate_changed.unmatched(files, self.CONF), ["web/src/lib/clock.ts", "web/src/ui/App.tsx"])
 
+    def test_changed_line_ranges(self):
+        diff = "\n".join(["@@ -68,0 +69,2 @@ x", "@@ -91,0 +94,6 @@", "@@ -366 +386,33 @@", "@@ -919,3 +1002,2 @@",
+                          "@@ -934 +1017 @@", "@@ -10,2 +12,0 @@", "+@@ not a hunk"])
+        self.assertEqual(mutate_changed.hunk_ranges(diff),
+                         [(12, 13), (69, 70), (94, 99), (386, 418), (1002, 1003), (1017, 1017)])
+        self.assertEqual(mutate_changed.merge([(1, 2), (5, 6), (20, 21)]), [(1, 6), (20, 21)])  # gap of 2 merges
+
+    def test_python_functions_on_changed_lines(self):
+        src = "import os\nX = 1\n\ndef a():\n    return 1\n\nasync def b():\n    return 2\n\n" \
+              "class C:\n    def m(self):\n        return 3\n\n    def n(self):\n        return 4\n"
+        f = mutate_changed.py_functions
+        self.assertEqual(f(src, [(5, 5)]), ["x_a"])
+        self.assertEqual(f(src, [(8, 12)]), ["x_b", "xǁCǁm"])
+        self.assertEqual(f(src, [(1, 2)]), [])  # imports and constants: nothing mutmut mutates
+        self.assertEqual(f(src, [(15, 15)]), ["xǁCǁn"])
+        self.assertEqual(f("@cache\ndef d():\n    return 1\n", [(1, 1)]), ["x_d"])  # a decorator line
+
     def test_python_targets_modules_and_status_counts(self):
         conf = {"mutate": [], "python": {"dir": "server", "mutate": ["server/app/*.py", "server/app/providers/*.py"],
                                         "exclude": ["server/app/main.py"]}}
@@ -186,7 +247,8 @@ class BootstrapSeedsQaTest(unittest.TestCase):
             subprocess.run(["bash", str(ROOT / "scripts" / "bootstrap_product.sh"), str(dest), "p"],
                            check=True, capture_output=True)
             for f in ["qa/tools/guard.py", "qa/tools/trace.py", "qa/mutation.json", "qa/pending.txt",
-                      ".github/workflows/qa.yml", ".github/workflows/qa-guard.yml"]:
+                      ".github/workflows/qa.yml", ".github/workflows/qa-guard.yml",
+                      ".github/workflows/qa-mutation-full.yml"]:
                 self.assertTrue((dest / f).exists(), f)
             self.assertNotIn("{{WORKDIR}}", (dest / ".github/workflows/qa.yml").read_text())
 
@@ -218,6 +280,17 @@ class FlipCheckTest(unittest.TestCase):
         self.assertEqual(f("  await expect.poll(() => n()).toBe(2)"), "  await expect.poll(() => n()).not.toBe(2)")
         self.assertIsNone(f("  const x = 1;"))
         self.assertIsNone(f("  await expect("))
+
+    def test_enclosing_test_and_report_walk(self):
+        lines = ['import x;\n', 'test("@S1-A1 a", async () => {\n', '  expect(1).toBe(1);\n', '});\n',
+                 'test.fail("@S1-A2 b", async () => {\n', '  await expect(p).toBeVisible();\n']
+        self.assertEqual(flip_check.enclosing_test(lines, 3), 2)
+        self.assertEqual(flip_check.enclosing_test(lines, 6), 5)
+        self.assertIsNone(flip_check.enclosing_test(lines, 1))
+        tree = {"file": "a.1.flip.qa.ts", "specs": [{"title": "t1", "line": 2}],
+                "suites": [{"title": "d", "specs": [{"title": "t2", "line": 9}]}]}
+        self.assertEqual([(f, sp["line"]) for f, sp in flip_check.specs(tree)],
+                         [("a.1.flip.qa.ts", 2), ("a.1.flip.qa.ts", 9)])
 
 
 class CiScopeTest(unittest.TestCase):
