@@ -1,6 +1,6 @@
 # Products the factory runs. The orchestrator keeps this current.
 - name: unfold
-  repo: <owner>/unfold        # fill in after the GitHub repo exists
+  repo: marrakunta/unfold        # fill in after the GitHub repo exists
   local: ~/dev/unfold
   what: Single-window chat where any phrase can be peeked or dived into; Phase 1 is a research prototype.
   status: setup               # setup | active | paused | done
