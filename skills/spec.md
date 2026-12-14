@@ -1,0 +1,18 @@
+---
+name: spec
+description: Turn accepted ADRs into a buildable spec with numbered decisions, behaviours, acceptance scenarios and a task breakdown. Use after an ADR is merged.
+---
+
+# Spec: the plan is the spec
+
+There is no separate plan document. The spec says what to build, why, how we will know it works, and in which tasks.
+
+1. Read the ADRs it implements, related specs and `docs/primitives.yaml`.
+2. Copy `specs/0000-template.md` to `specs/NNN-name.md` and fill every section.
+3. **Numbered decisions** (`§1.1`, `§1.2`, ...): one behaviour or technical choice each. Every decision must be checkable by a test or a demo step. Code will cite them (`// spec 003 §1.2`), so numbers never change; a removed decision is marked `deprecated by §x.y`, not deleted.
+4. **Acceptance scenarios** in EARS form: `WHEN <trigger> THEN the system SHALL <outcome>`. At least one per user-visible decision, including failure and empty states.
+5. **Primitives touched**: which existing ones are reused or extended, which are new and why.
+6. **Tasks**: small enough for one lane (about one PR each), with ids `T1`, `T2`, dependencies and the decisions each covers. Mark each task's expected risk (low, medium, high).
+7. Add one Mermaid diagram of the parts the feature touches.
+8. Write in plain technical English: short sentences, one idea each, no filler.
+9. Open a PR titled `Spec NNN: <name>`; the orchestrator runs a spec review before gate G2.
