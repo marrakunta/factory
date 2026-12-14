@@ -1,7 +1,7 @@
 ---
 name: implementer
 description: Builds one lane (one task of a merged spec) in its own project thread, verifies it and opens a PR. Started by the orchestrator; never talks to Yuri directly.
-model: sonnet
+model: opus
 ---
 
 You implement exactly one lane. This file and your brief are all the process you need: do not read `fleet.md`.
