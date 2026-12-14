@@ -92,7 +92,11 @@ class GuardTest(unittest.TestCase):
     def test_stryker_disable_is_refused_outside_qa(self):
         self.assertEqual(len(guard.disable_problems([("web/src/a.ts", "// Stryker disable all"), ("qa/README.md", "Stryker disable")])), 1)
         self.assertEqual(len(guard.disable_problems([("server/app/a.py", "def f():  # pragma: no mutate block"),
-                                                     ("server/app/b.py", "x = 1  # pragma:no mutate")])), 2)
+                                                     ("server/app/b.py", "x = 1  # pragma:no mutate"),
+                                                     ("server/app/c.py", "def f():  # pragma: no cover, no mutate block"),
+                                                     ("server/tests/conftest.py", 'if "__mutmut_" in os.environ["MUTANT_UNDER_TEST"]:'),
+                                                     ("app/vitest.setup.ts", "if (globalThis.__stryker__) fail()"),
+                                                     ("qa/tools/x.py", "MUTANT_UNDER_TEST")])), 5)
 
 
 class SmellsTest(unittest.TestCase):
@@ -146,7 +150,7 @@ class MutationTest(unittest.TestCase):
         self.assertEqual(mutate_changed.py_module("server/app/__init__.py", "server"), "app")
         counts = mutate_changed.py_counts({"a": 1, "b": 3, "c": 0, "d": None, "e": 36, "f": 34, "g": 35, "h": 2, "i": -11, "j": 5})
         self.assertEqual(counts, {"Killed": 2, "Survived": 5, "NoCoverage": 2, "Timeout": 1})
-        self.assertEqual(mutate_changed.pct({}), 0.0)  # no mutants: fails closed
+        self.assertIsNone(mutate_changed.file_pct({}))  # no mutants: not scored, reported
 
     def test_mutmut_config_belongs_to_qa(self):
         d = Path(tempfile.mkdtemp())

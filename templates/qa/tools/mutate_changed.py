@@ -106,9 +106,9 @@ def run_mutmut(files: list[str], conf: dict) -> dict[str, dict[str, int]]:
     for f in files:
         meta = Path(pydir) / "mutants" / (f[len(pydir.rstrip("/")) + 1:] + ".meta")
         codes = json.loads(meta.read_text()).get("exit_code_by_key", {}) if meta.exists() else {}
+        if not meta.exists():
+            sys.exit(f"mutation: mutmut produced no result for {f} ({meta}): is it excluded by the mutmut settings?")
         out[f] = py_counts(codes)
-        if not out[f]:
-            print(f"mutation: no mutants in {f} (excluded in qa/mutation.json on purpose, or hidden by a pragma?)")
     return out
 
 
@@ -125,11 +125,17 @@ def unmatched(files: list[str], conf: dict) -> list[str]:
 def pct(counts: dict) -> float:
     killed = counts.get("Killed", 0) + counts.get("Timeout", 0)
     total = killed + counts.get("Survived", 0) + counts.get("NoCoverage", 0)
-    # A file with no countable mutants fails closed: it is excluded in mutation.json on purpose, or hidden.
-    return 100.0 * killed / total if total else 0.0
+    return 100.0 * killed / total if total else 100.0
 
 
-def score(report: Path) -> tuple[float, dict, dict[str, float]]:
+def file_pct(counts: dict) -> float | None:
+    """Score of one file; None when it has no countable mutants (empty __init__, constants, types only).
+    Hiding code with pragmas or mutmut settings is blocked elsewhere (guard.py, check_mutmut_config)."""
+    n = sum(counts.get(k, 0) for k in ("Killed", "Timeout", "Survived", "NoCoverage"))
+    return pct(counts) if n else None
+
+
+def score(report: Path) -> tuple[float, dict, dict[str, float | None]]:
     """(total %, status counts, {file: %})."""
     files = json.loads(report.read_text())["files"]
     counts: dict[str, int] = {}
@@ -139,7 +145,7 @@ def score(report: Path) -> tuple[float, dict, dict[str, float]]:
         for m in f["mutants"]:
             counts[m["status"]] = counts.get(m["status"], 0) + 1
             mine[m["status"]] = mine.get(m["status"], 0) + 1
-        per_file[name] = pct(mine)
+        per_file[name] = file_pct(mine)
     return pct(counts), counts, per_file
 
 
@@ -160,7 +166,7 @@ def main() -> None:
         return
     print("mutation: mutating " + ", ".join(files + pyfiles))
     counts: dict[str, int] = {}
-    per_file: dict[str, float] = {}
+    per_file: dict[str, float | None] = {}
     if files:
         node_dir = conf.get("node_dir", ".")
         prefix = "" if node_dir == "." else node_dir.rstrip("/") + "/"
@@ -170,13 +176,20 @@ def main() -> None:
         if subprocess.run(cmd, cwd=node_dir).returncode != 0:
             sys.exit("mutation: stryker failed to run")
         _, counts, js_files = score(Path(node_dir) / "reports/mutation/mutation.json")
+        absent = [f for f in inside if f not in js_files]
+        if absent:  # a targeted file Stryker did not report at all (excluded by the product's own config?)
+            sys.exit("mutation: Stryker reported nothing for " + ", ".join(absent) + ": excluded by the product's config?")
         per_file = {prefix + f: p for f, p in js_files.items()}
     if pyfiles:
         for f, c in run_mutmut(pyfiles, conf).items():
-            per_file[f] = pct(c)
+            per_file[f] = file_pct(c)
             for k, v in c.items():
                 counts[k] = counts.get(k, 0) + v
     total = pct(counts)
+    empty = sorted(f for f, p in per_file.items() if p is None)
+    for f in empty:
+        print(f"mutation: no mutants in {f}: not scored (empty, constants or types only; the reviewer checks it holds no logic)")
+    per_file = {f: p for f, p in per_file.items() if p is not None}
     floor = conf.get("file_floor", 0)
     weak = {f: p for f, p in per_file.items() if p < floor}
     files_txt = ", ".join(f"{f} {p:.0f}%" for f, p in sorted(per_file.items()))
