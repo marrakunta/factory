@@ -4,10 +4,15 @@ Yuri's software factory: one orchestrator, many products. The process is in `fle
 
 | Path | What |
 |---|---|
-| `fleet.md` | The process: roles, gates, lanes, merge policy, REPORT format |
+| `fleet.md` | The process, for the orchestrator only: roles, gates, flow, review by risk, budget rules |
+| `docs/process/` | Detail loaded only when a step needs it: gate digest, REPORT format, PRODUCT.md, new product |
 | `skills/` | grill (idea → ADR), spec (ADR → spec), review (PR → verdict), weed (weekly doc weeding) |
 | `agents/` | implementer and reviewer instructions |
-| `scripts/next_step.py` | Prints the one next action for a PR |
+| `scripts/next_step.py` | Prints the one next action for a PR; `--wait` waits for CI inside the script |
+| `scripts/brief.py` | Prints a worker's whole brief (lane or review), so workers read only what they need |
+| `scripts/open_lanes.py` | Opens lane issues from a spec's task table |
+| `scripts/lane_cost.py` | Threads, review rounds and CI runs per lane, for REPORT.md |
+| `scripts/check_fleet.py` | CI: fleet.md size limit, named files exist |
 | `scripts/bootstrap_product.sh` | Lays out a new product folder from `templates/` |
 | `scripts/setup_labels.sh` | Creates the labels a product repo needs |
 | `templates/` | Starting files for every product |

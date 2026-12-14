@@ -1,0 +1,131 @@
+"""Unit tests for the deterministic process scripts. Run: python -m unittest discover -s tests"""
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import brief  # noqa: E402
+import check_fleet  # noqa: E402
+import next_step  # noqa: E402
+import open_lanes  # noqa: E402
+
+FORM = """## Intent
+Closes #7
+## Spec coverage
+x
+## Risk and door
+- Risk: low
+- Door: two-way
+## Verification
+"""
+
+
+def pr(**kw):
+    base = {"number": 5, "state": "OPEN", "labels": [{"name": "risk:low"}], "repo": "o/r",
+            "statusCheckRollup": [{"name": "verify", "status": "COMPLETED", "conclusion": "SUCCESS"}],
+            "commits": [{"committedDate": "2026-01-01T10:00:00Z", "sha": "abc1234"}],
+            "comments": [], "reviews": [], "headRefName": "b", "headSha": "abc1234def",
+            "title": "Lane T1: x", "body": FORM, "changedLines": 100}
+    base.update(kw)
+    return base
+
+
+class NextStep(unittest.TestCase):
+    def test_light_review_on_sonnet_for_small_low_risk(self):
+        out = next_step.decide(pr())
+        self.assertIn("on sonnet, review mode light", out)
+
+    def test_full_review_on_opus_for_high(self):
+        body = FORM.replace("Risk: low", "Risk: high")
+        out = next_step.decide(pr(labels=[{"name": "risk:high"}], body=body))
+        self.assertIn("on opus, review mode full", out)
+
+    def test_large_low_risk_gets_full_review(self):
+        self.assertIn("review mode full", next_step.decide(pr(changedLines=900)))
+
+    def test_form_gaps_block_review(self):
+        out = next_step.decide(pr(body="## Intent\nstuff\n## Spec coverage\n"))
+        self.assertIn("complete the PR form", out)
+        self.assertIn("Closes #N", out)
+
+    def test_risk_line_must_match_label(self):
+        self.assertIn("label says risk:medium",
+                      next_step.decide(pr(labels=[{"name": "risk:medium"}])))
+
+    def test_second_round_is_delta(self):
+        reviews = [{"body": "Verdict: CHANGES\n- **P1** x", "submittedAt": "2026-01-01T09:00:00Z", "commit": "0ld5ha1"}]
+        out = next_step.decide(pr(reviews=reviews))  # the fix commit is newer than the CHANGES verdict
+        self.assertIn("review mode delta (0ld5ha1..", out)
+
+    def test_low_risk_p2_only_fixes_merge_without_rereview(self):
+        reviews = [{"body": "Verdict: CHANGES\n- **P2** a.py:3 rename", "submittedAt": "2026-01-01T09:00:00Z"}]
+        self.assertTrue(next_step.decide(pr(reviews=reviews)).startswith("ACTION: gh api -X PUT"))
+
+    def test_low_risk_p1_fixes_get_delta_review(self):
+        reviews = [{"body": "Verdict: CHANGES\n- **P1** a.py:3 breaks §2.4", "submittedAt": "2026-01-01T09:00:00Z"}]
+        self.assertIn("review mode delta", next_step.decide(pr(reviews=reviews)))
+
+    def test_any_p1_mention_forces_delta_review(self):
+        for text in ["**P1: breaks §2.4**", "P1: breaks §2.4", "**P1:** breaks", "1. P1 breaks"]:
+            reviews = [{"body": f"Verdict: CHANGES\n{text}", "submittedAt": "2026-01-01T09:00:00Z"}]
+            self.assertIn("review mode delta", next_step.decide(pr(reviews=reviews)), text)
+
+    def test_medium_risk_fixes_always_get_delta_review(self):
+        reviews = [{"body": "Verdict: CHANGES\n- **P2** x", "submittedAt": "2026-01-01T09:00:00Z"}]
+        body = FORM.replace("Risk: low", "Risk: medium")
+        out = next_step.decide(pr(reviews=reviews, labels=[{"name": "risk:medium"}], body=body))
+        self.assertIn("review mode delta", out)
+
+    def test_merge_and_branch_delete_are_separate(self):
+        reviews = [{"body": "Verdict: APPROVE", "submittedAt": "2026-01-01T11:00:00Z"}]
+        out = next_step.decide(pr(reviews=reviews))
+        first, second = out.split("\n")
+        self.assertTrue(first.startswith("ACTION: gh api -X PUT"))
+        self.assertIn("optional", second)
+
+    def test_spec_pr_skips_form_check_and_uses_opus(self):
+        out = next_step.decide(pr(title="Spec 002: peek", body=""))
+        self.assertIn("on opus, review mode full", out)
+
+
+class Brief(unittest.TestCase):
+    def test_section_ranges(self):
+        self.assertEqual(brief.section_ids("§2.1-2.3, §2.7"), ["2.1", "2.2", "2.3", "2.7"])
+
+    def test_adr_refs(self):
+        self.assertEqual(brief.adr_refs("- ADRs to read: 0002, 0004 D1, D5"), {"0002": [], "0004": ["D1", "D5"]})
+
+    def test_items_take_continuation_lines(self):
+        md = "- **§2.5** tables\n  - `a`\n  - `b`\n- **§2.6** next"
+        self.assertEqual(brief.items(md, "§2.5"), "- **§2.5** tables\n  - `a`\n  - `b`")
+
+
+class OpenLanes(unittest.TestCase):
+    TABLE = """## 6. Tasks
+| Task | Covers | ADRs | Primitives | Depends on | Risk |
+|---|---|---|---|---|---|
+| T1 Scaffold | §2.1-2.3, A1, A2 | 0001 | make verify | - | low |
+| T2 Store | §2.5, A11 | 0002 | Store | T1 | high |
+
+## 7. Out of scope
+"""
+
+    def test_parse_and_body(self):
+        tasks = open_lanes.parse_tasks(self.TABLE)
+        self.assertEqual([t["id"] for t in tasks], ["T1", "T2"])
+        body = open_lanes.issue_body("001", tasks[1], True, {"T1": 3})
+        self.assertIn("- Decisions: §2.5", body)
+        self.assertIn("- Depends on: #3", body)
+        self.assertIn("Updates PRODUCT.md: yes", body)
+        self.assertIn("- Acceptance scenarios: A1, A2", open_lanes.issue_body("001", tasks[0], False, {}))
+
+
+class Fleet(unittest.TestCase):
+    def test_repo_passes(self):
+        self.assertEqual(check_fleet.problems(ROOT), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

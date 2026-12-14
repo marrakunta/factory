@@ -19,3 +19,6 @@ _Updated by the orchestrator. Yuri reads only this file._
 
 ## Interventions outside gates
 - 0
+
+## Стоимость
+- None yet.
