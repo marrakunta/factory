@@ -21,7 +21,9 @@ Use the "Factory" project in Claude. Start a chat with, for example: "Continue u
 ## Yuri's four gates
 | Gate | You | How |
 |---|---|---|
-| G1 ADR | accept decisions | merge the ADR PR, or say "accept" |
-| G2 Spec | accept behaviours and tasks | merge the spec PR, or say "approve" |
-| G3 High risk | allow a risky change | comment `/merge` on the PR |
-| G4 Acceptance | accept a finished spec | click through the demo in REPORT.md |
+| G1 ADR | accept decisions | yes on a decision card in chat |
+| G2 Spec | accept behaviours and tasks | yes on a decision card in chat |
+| G3 High risk | allow a risky change | yes on a decision card in chat |
+| G4 Acceptance | accept a finished spec | click through the demo in REPORT.md, then yes on a card |
+
+You never merge or comment on PRs; the orchestrator merges after your yes.

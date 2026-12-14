@@ -12,7 +12,8 @@ Output starts with one keyword:
 
 Needs the GitHub CLI (`gh`) logged in. Review verdicts are read from PR comments
 that contain "Verdict: APPROVE" or "Verdict: CHANGES" (see the review skill).
-Gate G3 approval is a comment that is exactly "/merge", written by Yuri.
+Gate G3 approval: Yuri says yes in chat; the orchestrator then posts a PR comment
+starting with "G3 approved by Yuri in chat" that links to his answer.
 """
 import json
 import subprocess
@@ -85,7 +86,8 @@ def verdicts(pr: dict) -> list[tuple[str, str]]:
 
 def yuri_said_merge(pr: dict, after: str) -> bool:
     for c in pr.get("comments") or []:
-        if (c.get("body") or "").strip() == "/merge" and (c.get("createdAt") or "") > after:
+        body = (c.get("body") or "").strip()
+        if body.startswith("G3 approved by Yuri in chat") and (c.get("createdAt") or "") > after:
             return True
     return False
 
@@ -133,7 +135,8 @@ def decide(pr: dict) -> str:
     approved_at = [ts for ts, v in all_verdicts if ts > head_time and v == "APPROVE"][-1]
     if risk == "high" and not yuri_said_merge(pr, approved_at):
         return (f"NEEDS_YURI: gate G3. PR #{n} is risk:high and approved by review. "
-                "Yuri approves by commenting exactly /merge. Never post it yourself.")
+                "Ask Yuri with a decision card in chat. Only after his own yes, comment "
+                "'G3 approved by Yuri in chat: <link>' on the PR and run this again.")
 
     return f"ACTION: gh pr merge {n} --squash --delete-branch"
 
