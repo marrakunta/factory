@@ -4,4 +4,4 @@
   local: ~/dev/unfold
   what: Single-window chat where any phrase can be peeked or dived into; Phase 1 is a research prototype.
   status: active              # setup | active | paused | done
-  current: spec 002 done (G4 2026-12-14); spec 003 side bubble being written
+  current: spec 003 side bubble; lanes #42 then #43
