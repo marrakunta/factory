@@ -55,9 +55,23 @@ class NextStep(unittest.TestCase):
                       next_step.decide(pr(labels=[{"name": "risk:medium"}])))
 
     def test_second_round_is_delta(self):
-        reviews = [{"body": "Verdict: CHANGES\n- P1 x", "submittedAt": "2026-01-01T09:00:00Z", "commit": "0ld5ha1"}]
+        reviews = [{"body": "Verdict: CHANGES\n- **P1** x", "submittedAt": "2026-01-01T09:00:00Z", "commit": "0ld5ha1"}]
         out = next_step.decide(pr(reviews=reviews))  # the fix commit is newer than the CHANGES verdict
         self.assertIn("review mode delta (0ld5ha1..", out)
+
+    def test_low_risk_p2_only_fixes_merge_without_rereview(self):
+        reviews = [{"body": "Verdict: CHANGES\n- **P2** a.py:3 rename", "submittedAt": "2026-01-01T09:00:00Z"}]
+        self.assertTrue(next_step.decide(pr(reviews=reviews)).startswith("ACTION: gh api -X PUT"))
+
+    def test_low_risk_p1_fixes_get_delta_review(self):
+        reviews = [{"body": "Verdict: CHANGES\n- **P1** a.py:3 breaks §2.4", "submittedAt": "2026-01-01T09:00:00Z"}]
+        self.assertIn("review mode delta", next_step.decide(pr(reviews=reviews)))
+
+    def test_medium_risk_fixes_always_get_delta_review(self):
+        reviews = [{"body": "Verdict: CHANGES\n- **P2** x", "submittedAt": "2026-01-01T09:00:00Z"}]
+        body = FORM.replace("Risk: low", "Risk: medium")
+        out = next_step.decide(pr(reviews=reviews, labels=[{"name": "risk:medium"}], body=body))
+        self.assertIn("review mode delta", out)
 
     def test_merge_and_branch_delete_are_separate(self):
         reviews = [{"body": "Verdict: APPROVE", "submittedAt": "2026-01-01T11:00:00Z"}]

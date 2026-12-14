@@ -197,6 +197,26 @@ def last_reviewed_sha(pr: dict) -> str | None:
     return best[1]
 
 
+def latest_review_body(pr: dict) -> str:
+    best = ("", "")
+    for item in (pr.get("comments") or []) + (pr.get("reviews") or []):
+        body = item.get("body") or ""
+        ts = item.get("createdAt") or item.get("submittedAt") or ""
+        if "Verdict:" in body and ts >= best[0]:
+            best = (ts, body)
+    return best[1]
+
+
+P1_FINDING = re.compile(r"\*\*P1\*\*|^\s*[-*]\s*P1\b", re.MULTILINE)
+
+
+def fixes_need_no_rereview(pr: dict) -> bool:
+    """ADR 0003 D9: a risk:low code PR whose latest review had no P1 merges after its fixes without another round."""
+    body = latest_review_body(pr)
+    return (risk_of(pr) == "low" and not is_spec_pr(pr) and bool(body)
+            and not P1_FINDING.search(body))
+
+
 def review_plan(pr: dict, earlier_verdicts: int) -> tuple[str, str]:
     """(mode, model) for the next review round. See fleet.md, 'Review by risk'."""
     risk = risk_of(pr)
@@ -243,6 +263,8 @@ def decide(pr: dict) -> str:
         return f"NEEDS_YURI: PR #{n} failed review {rounds} times. Summarise the disagreement in REPORT.md."
 
     current = [v for ts, v in all_verdicts if ts > head_time]
+    if not current and all_verdicts and fixes_need_no_rereview(pr):
+        current = ["APPROVE"]  # P2/P3 fixes on risk:low: CI green is enough (ADR 0003 D9)
     if not current:
         if is_lane_pr(pr):
             gaps = form_gaps(pr)
@@ -257,7 +279,7 @@ def decide(pr: dict) -> str:
         return (f"ACTION: send to the thread that opened the PR (the lane's implementer thread for a lane): fix the P1 findings (and cheap P2) "
                 f"from the latest review on PR #{n}. Turn P3 into friction issues.")
 
-    approved_at = [ts for ts, v in all_verdicts if ts > head_time and v == "APPROVE"][-1]
+    approved_at = ([ts for ts, v in all_verdicts if ts > head_time and v == "APPROVE"] or [head_time])[-1]
     if risk == "high" and not yuri_said_merge(pr, approved_at):
         return (f"NEEDS_YURI: gate G3. PR #{n} is risk:high and approved by review. "
                 "Ask Yuri with a decision card in chat. Only after his own yes, comment "

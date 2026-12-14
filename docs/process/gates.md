@@ -1,6 +1,6 @@
 # Gates: how to ask Yuri
 
-Moved from `fleet.md` unchanged. Read before posting a gate card.
+Moved from `fleet.md` unchanged. Read before posting a gate card. A change to an existing spec goes through G2 when it changes behaviour Yuri sees (rule in `fleet.md`, "Spec first").
 
 | Gate | What Yuri approves | How |
 |---|---|---|

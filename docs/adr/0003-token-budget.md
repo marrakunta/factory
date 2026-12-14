@@ -20,6 +20,8 @@ Yuri runs the factory on a $100 subscription; limits must go to product work, no
 - **D5.** Review by risk: spec PRs and `risk:high` get a full review on Opus; `risk:medium` a full review on Sonnet; small `risk:low` (≤ 400 changed lines) a light review (diff and cited decisions only) on Sonnet; later rounds review only the delta. Every PR still gets an independent review.
 - **D6.** Tasks are split by files, not size; at most 2 lanes at once and never two on the same files (was 3).
 - **D7.** Implementers run on Sonnet; Opus only for the orchestrator and for spec and `risk:high` reviews. The orchestrator picks the model when it starts a thread.
+- **D9.** Yuri decided (2026-12-14, decision card): a `risk:low` code PR whose latest review has no P1 merges after its fix commits on green CI, without another review round. `next_step.py` enforces it. Medium, high and spec PRs always get a delta review.
+- **D10.** Every review mode, light included, checks that the risk label is honest; a diff in a high-risk area labelled lower is P1, so it cannot skip G3 through a light review.
 - **D8.** `REPORT.md` gets a "Стоимость" section: threads, review rounds and CI runs per lane.
 
 ## Before / after (spec 001, 7 tasks)
