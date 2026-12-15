@@ -1,5 +1,6 @@
 """Unit tests for the deterministic process scripts. Run: python -m unittest discover -s tests"""
 import sys
+import subprocess
 import time
 import unittest
 from pathlib import Path
@@ -73,7 +74,8 @@ class NextStep(unittest.TestCase):
         self.assertTrue(next_step.decide(pr(labels=[{"name": "risk:medium"}], comments=two)).startswith("NEEDS_YURI"))
 
     def test_ready_puts_every_mergeable_pr_on_one_card(self):
-        prs = {"o/a": [{"number": 1}, {"number": 2}, {"number": 3, "draft": True}], "o/b": [{"number": 7}]}
+        h = {"head": {"sha": "abc123"}}
+        prs = {"o/a": [{"number": 1, **h}, {"number": 2, **h}, {"number": 3, "draft": True, **h}], "o/b": [{"number": 7, **h}]}
         answers = {("1", "o/a"): "ACTION: gh api -X PUT repos/o/a/pulls/1/merge", ("2", "o/a"): "WAIT: CI running on PR #2.",
                    ("7", "o/b"): "ACTION: gh api -X PUT repos/o/b/pulls/7/merge"}
         orig = (next_step.gh_api, next_step.gh_pr, next_step.decide)
@@ -87,6 +89,7 @@ class NextStep(unittest.TestCase):
         self.assertIn("Смержить a#1 и b#7?", out)
         self.assertIn("o/a#2: WAIT", out)
         self.assertNotIn("#3", out)
+        self.assertIn("pulls/7/merge -f merge_method=squash -f sha=abc123", out)
 
     def test_done_contract_is_part_of_the_form(self):
         out = next_step.decide(pr(body=FORM.replace("## Done contract", "## Done")))
@@ -137,6 +140,8 @@ class NextStep(unittest.TestCase):
             if "actions/workflows" in path:
                 return {"workflow_runs": [{"updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}]}
             key = path.split("/contents/")[1].split("?")[0]
+            if key not in files:
+                raise subprocess.CalledProcessError(1, "gh", stderr="HTTP 404: Not Found")
             v = files[key]
             return v if isinstance(v, list) else {"type": "file", "path": key, "content": base64.b64encode(v.encode()).decode()}
 

@@ -104,12 +104,14 @@ def qa_coverage(base: str, sha: str, text: str) -> list[str]:
                 (root / entry["path"]).parent.mkdir(parents=True, exist_ok=True)
                 (root / entry["path"]).write_bytes(base64.b64decode(data["content"]))
 
-    for path in ("specs", "qa/acceptance", "qa/pending.txt"):
+    for path in ("specs", "qa/acceptance", "qa/pending.txt", "qa/known-bugs.txt"):
         fetch(path)
     rows, errors = qa_trace.report(root, specs) if specs else ([], [])
     # Parked tests block every G4, whichever specs this PR names (ADR 0007 D6).
     return ([f"{r['id']} {r['state']}" for r in rows if r["state"] != "live"] + errors
             + [f"{t} parked (a lane parked it after a spec change; QA rewrites or removes its test)" for t in qa_trace.parked(root)]
+            + [f"bug #{b} open (qa/known-bugs.txt): fix it, or record it as a known P3 in the G4 digest and delete nothing"
+               for b in qa_trace.known_bugs(root)]
             + full_mutation_missing(base))
 
 
@@ -489,7 +491,7 @@ MERGE_READY = "ACTION: gh api -X PUT"
 def ready(repos: list[str]) -> str:
     """ADR 0008 D2: one merge card per batch. Every open PR in these repos whose next step is the merge
     goes on ONE card; the thread that posts it merges them all after Yuri's yes."""
-    refs, notes = [], []
+    refs, notes, shas = [], [], []
     for repo in repos:
         for pr in gh_api(f"repos/{repo}/pulls?state=open&per_page=50"):
             if pr.get("draft"):
@@ -497,12 +499,16 @@ def ready(repos: list[str]) -> str:
             answer = decide(gh_pr(str(pr["number"]), repo))
             if answer.startswith(MERGE_READY):
                 refs.append(f"{repo}#{pr['number']}")
+                shas.append(f"  {repo}#{pr['number']}: gh api -X PUT repos/{repo}/pulls/{pr['number']}/merge "
+                            f"-f merge_method=squash -f sha={pr['head']['sha']}")
             else:
                 notes.append(f"  {repo}#{pr['number']}: {answer.splitlines()[0][:110]}")
     head = "Not ready (stay out of this card):\n" + "\n".join(notes) if notes else "No other open PRs."
     if not refs:
         return "WAIT: nothing is ready to merge.\n" + head
-    return card(refs) + "\n" + head
+    pinned = ("After the yes, merge exactly the heads on the card (a push after the card voids the yes for that PR):\n"
+              + "\n".join(shas))
+    return card(refs) + "\n" + pinned + "\n" + head
 
 
 def main() -> None:
