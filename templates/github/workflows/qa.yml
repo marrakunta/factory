@@ -94,6 +94,14 @@ jobs:
           fi
         env:
           CI: "true"
+      # Known bugs (qa/known-bugs.txt, factory ADR 0008) run apart and are expected to fail; one that
+      # passes is a warning that its fix PR should delete its line. Never red.
+      - name: Known-bug tests still reproduce
+        if: steps.scope.outputs.heavy == 'true' && matrix.shard == 1
+        working-directory: ${{ env.WORKDIR }}
+        run: python3 qa/tools/known_bugs.py --playwright "npx playwright"
+        env:
+          CI: "true"
 
   acceptance-result:
     name: qa-acceptance

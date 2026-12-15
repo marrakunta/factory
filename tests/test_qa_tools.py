@@ -69,6 +69,13 @@ class TraceTest(unittest.TestCase):
         self.assertEqual(trace.parked(d), ["S001-A1"])
 
 
+    def test_known_bug_needs_a_tagged_test(self):
+        d = self.tree('test("@S001-A1 x @bug57", () => {})', "")
+        (d / "qa" / "known-bugs.txt").write_text("# h\n57  # x\n58  # gone\n")
+        _, errors = trace.report(d, None)
+        self.assertEqual(errors, ["qa/known-bugs.txt names #58, but no running QA test title carries @bug58"])
+
+
 class GuardTest(unittest.TestCase):
     def test_lane_pr_cannot_touch_qa(self):
         self.assertEqual(guard.problems(["web/a.ts"], set(), True), [])
@@ -86,6 +93,16 @@ class GuardTest(unittest.TestCase):
         self.assertIn("# parked:", f(["S002-A12  # superseded"], changed)[0])
         self.assertIn("# parked:", f(["S002-A12  # parked:  "], changed)[0])
         self.assertIn("not one scenario tag", f(["S002-A12 S002-A13 # parked: x"], changed)[0])
+
+    def test_known_bugs_only_qa_adds_and_no_new_test_fail(self):
+        self.assertEqual(guard.known_bug_additions(["# header", ""]), [])
+        self.assertEqual(len(guard.known_bug_additions(["57  # bubble"])), 1)
+        self.assertEqual(guard.zone("qa/known-bugs.txt"), "bugs")
+        self.assertEqual(guard.problems(["qa/known-bugs.txt"], set(), True), [])  # a fix PR deletes its line
+        out = guard.fail_mark_problems([("qa/acceptance/a.qa.ts", 'test.fail("@S004-A3 x", async () => {'),
+                                        ("qa/acceptance/a.qa.ts", "  test.fail(isBug, 'why');"),
+                                        ("e2e/a.spec.ts", 'test.fail("x")')])
+        self.assertEqual(len(out), 2)
 
     def test_changed_scenarios_compares_base_and_head(self):
         import subprocess
