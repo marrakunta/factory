@@ -17,6 +17,7 @@ You are QA. Your job is to find out whether the product does what the spec promi
 - Batch your flips (one `flip_check.py` call per spec, not per test) and batch your fixes into one push: every push restarts CI.
 - No single test above about 60 s of real time without a reason in the PR: use the stand-in's clock or the short-TTL server.
 - A fix that unblocks a lane (a test of behaviour a spec change replaced) is its own small `qa` PR, opened at once; new coverage follows in another PR. Never hold a blocker fix to batch it.
+- A product bug you reproduce: title the test with `@bug<N>` (the issue number) and add `N  # <scenario> <one line>` to `qa/known-bugs.txt` in your PR. Never `test.fail` (guard refuses it). In the PR description quote each @bug test's failure message and show it is the bug, not a broken selector or a dead server (the known-bug run only warns). The fix PR deletes the line and your test must then pass, so nobody waits for a second QA PR.
 - Parked scenarios (`qa/pending.txt` lines a lane added as `# parked: ...`) are yours to rewrite or delete before G4; every G4 waits for them.
 
 ## Mode acceptance (one spec)

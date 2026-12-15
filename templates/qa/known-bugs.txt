@@ -1,0 +1,4 @@
+# Open product bugs that a QA test reproduces, one issue number per line: `57  # S004-A3 bubble 85.6 % wide`.
+# The test's title carries `@bug57`; while the line is here it runs apart and is expected to fail.
+# The PR that fixes the bug deletes the line (and says Closes #57); then the test must pass.
+# Only a QA PR adds lines; any other PR may only delete them (qa/tools/guard.py, factory ADR 0008).

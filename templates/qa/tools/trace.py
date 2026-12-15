@@ -62,6 +62,21 @@ def pending(root: Path) -> set[str]:
     return {ln.split("#")[0].strip() for ln in p.read_text().splitlines() if ln.split("#")[0].strip()}
 
 
+def known_bugs(root: Path) -> list[str]:
+    """Issue numbers in qa/known-bugs.txt (ADR 0008)."""
+    p = root / "qa" / "known-bugs.txt"
+    if not p.exists():
+        return []
+    return [ln.split("#")[0].strip() for ln in p.read_text().splitlines() if ln.split("#")[0].strip()]
+
+
+def all_titles(root: Path) -> str:
+    out = []
+    for f in sorted((root / "qa" / "acceptance").rglob("*.ts")):
+        out += [t for mod, _, t in TEST_TITLE.findall(f.read_text()) if mod not in ("skip", "fixme", "todo")]
+    return "\n".join(out)
+
+
 def parked(root: Path) -> list[str]:
     """Tests waiting for QA: every line a lane parked (`# parked: ...`, ADR 0007 D6), live scenario or
     not, plus pending tags whose scenario was retired. Any of them anywhere keeps G4 closed."""
@@ -81,6 +96,8 @@ def report(root: Path, specs: list[str] | None) -> tuple[list[dict], list[str]]:
     errors = [f"{t} is tagged in {', '.join(tags[t])} but no live scenario has that id" for t in tags
               if t not in sc and t not in pend]
     errors += [f"qa/pending.txt names {p}, which has no QA test" for p in sorted(pend) if p not in tags]
+    errors += [f"qa/known-bugs.txt names #{b}, but no running QA test title carries @bug{b}" for b in known_bugs(root)
+               if not re.search(rf"@bug{b}\b", all_titles(root))]
     rows = []
     for sid, text in sc.items():
         if specs and sid[1:4] not in specs:
