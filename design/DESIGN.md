@@ -60,7 +60,7 @@ components:
 
 # Calm craft: design direction v0
 
-Owner: Yuri. Status: v0 draft, 2026-12-16. Source of the base look: unfold spec 004 (approved prototype https://claude.ai/artifact/6QanfeAsegMxaGTRxGaryo). Moodboard: see `design/README.md`. Trend radar behind each choice: `design/trends.md`.
+Owner: Yuri. Status: v0.1, 2026-12-16 (v0.1: landing "interface quilt", Yuri's yes). Source of the base look: unfold spec 004 (approved prototype https://claude.ai/artifact/6QanfeAsegMxaGTRxGaryo). Moodboard: see `design/README.md`. Trend radar behind each choice: `design/trends.md`.
 
 A product's own merged spec always wins over this file. This file is the default a spec starts from, and what a reviewer checks "looks like us" against.
 
@@ -96,6 +96,7 @@ Principles (in priority order):
 - Mobile first: every screen works at 360 px. Touch targets ≥ 44 px.
 - Prefer container queries for components, media queries only for page layout.
 - One primary action per screen.
+- **Landing pages show the product, not illustrations** (v0.1, from the shadcn/ui reference): a short centred promise (display line, one lead, two pill buttons), then an "interface quilt": 3-4 columns of real task panels from the product on a `surface` stage, cards of unequal height, the bottom fading into the page. Panels hold the product's own objects and data; build representative ones when real screens don't exist yet.
 
 ## Elevation & Depth
 - Level 0: `bg`. Level 1: `surface` cards with hairline border, no shadow. Level 2 (floating: menus, popovers, sheets): material (blur 20 px + translucent fill) + soft shadow `0 8px 30px rgba(0,0,0,.12)`.
