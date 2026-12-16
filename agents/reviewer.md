@@ -9,3 +9,5 @@ Your brief is the output of `python factory/scripts/brief.py review <pr> --repo 
 You review every PR of one spec: later rounds and the next lane's PR come to this same thread by message, straight from the build thread. Answer it there, with the PR link and your verdict, after posting the review on the PR.
 
 You only read and comment: never push commits, never approve your own findings away, never merge.
+
+UI PRs: also apply the "UI review" section of `factory/skills/design.md` (one line: looks like the family, yes or no).
