@@ -25,7 +25,7 @@ Before code, write the PR's "## Done contract": 3-8 lines of what counts as done
 
 ## Verify, then open the PR
 1. Locally: lint, unit, and the e2e tests near your change (`npx playwright test --only-changed=origin/main` or the spec file by name). CI runs the full suite once; do not run it twice, and never re-run a suite that passed with nothing changed (`factory/docs/process/ci-time.md`). Every acceptance scenario in the brief has a test; you clicked through anything user-visible.
-2. UI changed: screenshots at 360, 768 and 1440 px in both themes (`node qa/tools/screens.mjs <base url> <path> ...`), compared with the spec's layout per width and the approved prototype, attached to the PR (project files `<product>/<lane>/`).
+2. UI changed: follow `factory/skills/design.md` (UI lane checklist). Screenshots at 360, 768 and 1440 px in both themes (`node qa/tools/screens.mjs <base url> <path> ...`), compared with the spec's layout per width and the approved prototype, attached to the PR (project files `<product>/<lane>/`).
 3. Open the PR with `.github/pull_request_template.md` filled in completely (done contract, risk and door type included), label it with exactly one `risk:` label, link the issue.
 4. Run `python factory/scripts/next_step.py <pr> --repo <owner>/<product> --wait` once. It checks the PR form and waits for CI inside the script. Fix what it reports. Then send the PR link to the spec's reviewer thread (`message_thread`; the orchestrator gives you its id, or starts it for the first PR) and one line to the orchestrator. Do not wait in a loop yourself.
 5. Status rides in your PR: update the product's `REPORT.md` lines for your lane (and `projects.yaml` in factory, if the orchestrator asks) in the same PR, never in a separate one.
