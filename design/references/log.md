@@ -23,8 +23,14 @@ Yuri's references and what we took from them. Newest first. Format per entry:
 - Take: the whole neutral base, blur bar and menu, pill controls, 680 px column, system font (unfold spec 004)
 - Status: adopted (DESIGN.md v0)
 
-## 2026-12-16: music autobiography prototype
+## 2026-12-16: music autobiography prototype v3 (approved)
+- Source: https://claude.ai/artifact/13xWJJdnbBrndUyC52KzyP (page "v3": phone and web)
+- Yuri: "да, так лучше, принимаю" (12:23), after "сделай ещё более минималистично" and "где ютуб?"
+- Take: list rows with only year, title and artist (no covers); expand in place; a 16:9 YouTube player as the hero of a track; desktop = list left, track right; Literata as music-bio's display face (Newsreader has no Cyrillic); chapter colours dropped for one accent
+- Status: adopted (music-bio spec 001)
+
+## 2026-12-16: music autobiography prototype v1
 - Source: https://claude.ai/artifact/MZifQ2eFUicFHG8suLFWZv
-- Yuri: feedback pending
-- Take: warm white ground, serif display for an editorial, personal product, chapter colours
-- Status: noted
+- Yuri: "концептуально ок, визуально и по ux не нравится"
+- Take: nothing visual; the concept (timeline by chapters, track card, share link) stays
+- Status: rejected (look and UX)
