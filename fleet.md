@@ -1,13 +1,13 @@
 # Fleet: how the factory works
 
-The process, for the orchestrator only. Workers never read this file: `agents/*.md` are self-contained. Change the process by a PR to `factory`. CI keeps this file under 6000 bytes: detail lives in `docs/process/`.
+The process, for the orchestrator only. Workers never read it: `agents/*.md` are self-contained. Change it by a PR. CI keeps this file under 6000 bytes: detail lives in `docs/process/`.
 
 `factory` holds how we work; each product repo holds what we build.
 
 ## Roles
-- **Yuri.** Decides at the four gates only. Talks only to the orchestrator.
+- **Owner.** Decides at the four gates only. Talks only to the orchestrator.
 - **Orchestrator.** The project chat's coordinator. No long-term memory: state is the product's `REPORT.md`, open `lane` issues and `projects.yaml`. Never writes product code.
-- **Implementer.** One build thread per spec, Opus (Yuri): runs its lanes in turn, opens each PR, gets the fix rounds.
+- **Implementer.** One build thread per spec, Opus: runs its lanes in turn, opens each PR, gets the fix rounds.
 - **Reviewer.** One thread per spec, takes every round by message; never saw the build. Model by risk.
 - **QA.** Sonnet threads that never build: one per spec writes acceptance tests from the spec; a fresh one explores before G4 (`agents/qa.md`).
 
@@ -16,15 +16,15 @@ The process, for the orchestrator only. Workers never read this file: `agents/*.
 - Load a `docs/process/` file only for its step: `gates.md` before a gate card, `report.md` before `REPORT.md`, `qa.md` for QA, `product-md.md`, `new-product.md`, `access.md` when blocked.
 - Brief workers by script. One chat line per batch. Builder and reviewer talk directly (ADR 0006).
 
-## Gates (the only places Yuri is asked)
-| Gate | Yuri approves |
+## Gates (the only places the owner is asked)
+| Gate | The owner approves |
 |---|---|
 | G1 ADR | One-way doors only |
 | G2 Spec | Specs with a one-way door only |
 | G3 High risk | A PR labelled `risk:high` |
 | G4 Acceptance | A finished spec, after clicking the demo in `REPORT.md` |
 
-Each gate is one decision card with a digest (`docs/process/gates.md`) naming every PR it merges (`next_step.py card`), posted by the thread that merges them all. Between gates: one merge card per product per round (`next_step.py ready`, ADR 0008). Only Yuri's own answer passes a gate; after his yes that thread merges. Everything else the orchestrator decides and logs in `REPORT.md` under "Decided without Yuri" (open questions: `docs/process/gates.md`).
+Each gate is one decision card with a digest (`docs/process/gates.md`) naming every PR it merges (`next_step.py card`), posted by the thread that merges them all. Between gates: one merge card per product per round (`next_step.py ready`, ADR 0008). Only the owner's own answer passes a gate; after his yes that thread merges. Everything else the orchestrator decides and logs in `REPORT.md` under "Decided without the owner" (open questions: `docs/process/gates.md`).
 
 ## Spec first
 A behaviour change lands in a merged spec before any code. If a lane finds the spec wrong or missing, it stops and the orchestrator opens a spec PR; a one-way door in it gets a card first. Decisions are never deleted: mark them `superseded by ...` or `deprecated`. Bug fixes restoring spec behaviour need no spec change. Unspecified behaviour is P1.

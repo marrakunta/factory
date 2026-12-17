@@ -5,11 +5,11 @@
 - Door: two-way
 
 ## Context
-Yuri (2026-12-14 23:02 Berlin): "testing takes a long time every time, it already feels heavy". Measured on 2026-12-14 (GitHub Actions REST, every run of the day):
+The owner (2026-12-14 23:02 Berlin): "testing takes a long time every time, it already feels heavy". Measured on 2026-12-14 (GitHub Actions REST, every run of the day):
 - SC Radio: 138 runs, 378 runner-minutes; unfold: 100 runs, 164 minutes. A push to a PR waits for its slowest check.
 - The slowest check was `qa-mutation`: Stryker mutated the WHOLE of every changed logic file. sc-radio#20 changed about 100 lines of `SyncEngine.ts` and paid for all 1194 mutants of the file: 9 min per push, while `verify` took 3 min and `qa-acceptance` 4. Lane and QA threads push 3-6 times per PR, so most of their waiting was mutation, and old survivors elsewhere in the file could fail a lane for code it never touched.
 - `qa-acceptance` ran 55 tests one at a time on one runner (3.1 min, growing: spec 003 adds a 190 s scenario).
-- sc-radio#20 (spec 004 replaces the listener waveform with a progress line) waited 30+ min, approved and otherwise green: an old QA test still checked the waveform, the lane may not touch QA tests, and the QA thread was batching the fix with a spec's worth of new tests. The way out was a separate `qa` PR (#22) and one more merge card. Yuri: "снова тесты стопают все".
+- sc-radio#20 (spec 004 replaces the listener waveform with a progress line) waited 30+ min, approved and otherwise green: an old QA test still checked the waveform, the lane may not touch QA tests, and the QA thread was batching the fix with a spec's worth of new tests. The way out was a separate `qa` PR (#22) and one more merge card. The owner: "снова тесты стопают все".
 - QA threads proved each test can fail with one `flip_check.py` call per test: a Playwright start, servers and a browser per flip (about 5 s each), plus a tool call and a model turn per test, for 30-55 tests per spec.
 
 ## Decisions

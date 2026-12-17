@@ -1,6 +1,6 @@
 # {{NAME}}: report
 
-_Updated by the orchestrator. Yuri reads only this file._
+_Updated by the orchestrator. The owner reads only this file._
 
 ## Needs you
 - None yet.
@@ -11,7 +11,7 @@ _Updated by the orchestrator. Yuri reads only this file._
 ## In flight
 - None.
 
-## Decided without Yuri
+## Decided without the owner
 - None yet.
 
 ## Friction
