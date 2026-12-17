@@ -1,6 +1,6 @@
 # Trend radar
 
-What is current in UI, and what we do about it. Adopt = in `DESIGN.md` now. Trial = try in one product. Hold = watch. Avoid = we decided against. Each line cites a source. Updated by the trend watch (`skills/design.md`, "Trend watch") and when Yuri sends references.
+What is current in UI, and what we do about it. Adopt = in `DESIGN.md` now. Trial = try in one product. Hold = watch. Avoid = we decided against. Each line cites a source. Updated by the trend watch (`skills/design.md`, "Trend watch") and when the owner sends references.
 
 Last full scan: 2026-12-16.
 

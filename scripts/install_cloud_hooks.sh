@@ -3,7 +3,7 @@
 #
 # Why: project threads start in the folder that holds all repo checkouts, and Claude Code reads
 # .claude/settings.json only from its working folder, never from sibling repos (CLAUDE.md is the
-# exception). So a product's own .claude/ hooks work on Yuri's Mac and in Remote Control, but not
+# exception). So a product's own .claude/ hooks work on the owner's Mac and in Remote Control, but not
 # in cloud threads. The cloud environment's setup script runs this once per fresh container:
 #   if [ -f factory/scripts/install_cloud_hooks.sh ]; then bash factory/scripts/install_cloud_hooks.sh; fi
 #

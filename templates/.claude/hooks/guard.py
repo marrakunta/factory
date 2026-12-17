@@ -2,8 +2,8 @@
 """PreToolUse guard: the factory's hard rules as a check the harness runs before every tool call.
 
 Exit 2 blocks the call and shows the reason to the agent; exit 0 lets it through.
-There is no approval file or bypass flag on purpose: Yuri never runs commands himself, and an
-agent could create any approval file. A blocked step goes to Yuri as a yes/no card; he does it
+There is no approval file or bypass flag on purpose: the owner never runs commands, and an
+agent could create any approval file. A blocked step goes to the owner as a yes/no card; they do it
 in the provider's UI or approves a change to this file.
 
 Blocked:
@@ -303,7 +303,7 @@ def main() -> int:
         check(payload)
     except Blocked as b:
         print(f"BLOCKED by factory guard ({b.rule}): {b.why}.\n"
-              "This is a hard rule, not a permission prompt. If the step is really needed, stop and ask Yuri "
+              "This is a hard rule, not a permission prompt. If the step is really needed, stop and ask the owner "
               "on a yes/no card; do not look for another way around it.", file=sys.stderr)
         return 2
     except Exception as e:  # a broken guard must not brick every session: fail open, but say so
