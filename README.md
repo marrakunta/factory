@@ -31,7 +31,7 @@ idea → ADR → spec → lanes (issues) → PR per lane → review → merge �
 1. **ADR.** The coordinator picks sensible defaults. Only one-way doors (data model, deletions, auth, money, external contracts) go to the owner.
 2. **Spec** (`skills/spec.md`), with a test strategy and a task table.
 3. **Lanes.** `scripts/open_lanes.py` turns the task table into issues. At most two lanes run at once, never on the same files.
-4. **PRs** are driven with `scripts/next_step.py <pr> --repo <owner>/<product> --wait`: it checks the PR form, waits for CI and prints `ACTION`, `WAIT`, `NEEDS_YURI` or `DONE`.
+4. **PRs** are driven with `scripts/next_step.py <pr> --repo <owner>/<product> --wait`: it checks the PR form, waits for CI and prints `ACTION`, `WAIT`, `NEEDS_OWNER` or `DONE`.
 5. **Review by risk.** Low/medium risk: light or full review by a cheaper model, merge on green CI and approval. High risk: full review and a gate. At most two review rounds.
 6. **Acceptance.** When every lane is merged, QA explores the dev stand, bugs get fixed, and the owner clicks through the demo in `REPORT.md`.
 

@@ -23,7 +23,7 @@ The owner never merges, reviews or comments on PRs. For every gate there is one 
 
 **One card per product per round** (ADR 0008 D2). Merges between gates do not get a card each: when a PR is approved and green, the merging thread waits for the round to end (the spec's lanes, the QA PR and the fixes that go with them), then runs `python factory/scripts/next_step.py ready <owner/repo> [...]` and posts the one card it prints for every PR that is ready. A PR that another thread is blocked on goes out at once, on a card that also takes everything else ready by then. A gate card (G3, G4) takes the ready PRs of its product too.
 
-After a yes, the same thread merges the PR (squash) and, for G3, first comments on the PR `G3 approved by Yuri in chat: <link to his answer>` so `next_step.py` can see it. Several gates that are ready together in one thread may share one card; gates in different threads get one card each.
+After a yes, the same thread merges the PR (squash) and, for G3, first comments on the PR `G3 approved by the owner in chat: <link to their answer>` so `next_step.py` can see it. Several gates that are ready together in one thread may share one card; gates in different threads get one card each.
 
 ## Status rides with the work
 There are no status-only PRs: nobody can merge them without the owner, and neither threads nor the coordinator can push main directly. `REPORT.md` and `projects.yaml` changes go inside the lane or spec PR they describe. G4 is the one exception, in two steps:
