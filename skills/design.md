@@ -1,11 +1,11 @@
 ---
 name: design
-description: Load for any UI work in any product (prototype, visual spec decision, UI lane, UI review) and for the design threads (references from Yuri, trend watch). Keeps every product on Yuri's shared visual direction.
+description: Load for any UI work in any product (prototype, visual spec decision, UI lane, UI review) and for the design threads (references from the owner, trend watch). Keeps every product on the owner's shared visual direction.
 ---
 
 # Design: one look across products
 
-Source of truth: `factory/design/DESIGN.md` (tokens and rules, DESIGN.md format). Why each choice: `factory/design/trends.md`. Yuri's references: `factory/design/references/log.md`. A product's merged spec wins over all of them.
+Source of truth: `factory/design/DESIGN.md` (tokens and rules, DESIGN.md format). Why each choice: `factory/design/trends.md`. The owner's references: `factory/design/references/log.md`. A product's merged spec wins over all of them.
 
 ## Prototype or visual spec
 1. Read `design/DESIGN.md`. Start from its tokens; write in the spec only what differs for this product (accent, display face, special moments).
@@ -20,8 +20,8 @@ Source of truth: `factory/design/DESIGN.md` (tokens and rules, DESIGN.md format)
 ## UI review
 Add one line to the review: "Looks like the family: yes/no", naming any Don't it breaks. A broken Don't is P2; a contrast or focus failure is P1.
 
-## References from Yuri
-When Yuri drops a screenshot or link in chat:
+## References from the owner
+When the owner drops a screenshot or link in chat:
 1. Say in 2-3 lines what you see in it (type, colour, layout, motion) and what we could take.
 2. Append one entry to `design/references/log.md`: date, link or project-files path, what he likes (his words), what we take, status `noted`.
 3. If it changes a rule, propose the exact `DESIGN.md` change in one line and ask yes/no. After his yes, open a factory PR (`risk:low`) that changes `DESIGN.md`, sets the entry to `adopted`, and bumps the version note. Never change `DESIGN.md` without his yes.

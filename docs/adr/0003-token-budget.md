@@ -5,7 +5,7 @@
 - Door: two-way
 
 ## Context
-Yuri runs the factory on a $100 subscription; limits must go to product work, not process overhead. Measured on spec 001 so far (unfold PRs #10, #15, #16, #21, friction #12, #14, #18, #20):
+The owner runs the factory on a $100 subscription; limits must go to product work, not process overhead. Measured on spec 001 so far (unfold PRs #10, #15, #16, #21, friction #12, #14, #18, #20):
 - 4 merged lanes took 10 worker threads (4 implementers, 6 review rounds), all on Opus. 2 of the 6 reviews were avoidable: T2 was re-reviewed only because a parallel lane (T3a) touched the same files (#20), and T3a and T3b were two lanes over the same provider files.
 - Every worker thread read `fleet.md` in full (10.5 KB) plus the whole spec (7.8 KB) and whole ADRs, about 24 KB before any work; about 1 KB of it was relevant to a lane.
 - 4 of 7 CI runs on unfold main were triggered by `REPORT.md` commits; 2 main runs were cancelled by the next push (#12).
@@ -20,9 +20,9 @@ Yuri runs the factory on a $100 subscription; limits must go to product work, no
 - **D5.** Review by risk: spec PRs and `risk:high` get a full review on Opus; `risk:medium` a full review on Sonnet; small `risk:low` (≤ 400 changed lines) a light review (diff and cited decisions only) on Sonnet; later rounds review only the delta. Every PR still gets an independent review.
 - **D6.** Tasks are split by files, not size; at most 2 lanes at once and never two on the same files (was 3).
 - **D7.** Superseded by D11. Implementers run on Sonnet; Opus only for the orchestrator and for spec and `risk:high` reviews. The orchestrator picks the model when it starts a thread.
-- **D9.** Yuri decided (2026-12-14, decision card): a `risk:low` code PR whose latest review has no P1 merges after its fix commits on green CI, without another review round. `next_step.py` enforces it. Medium, high and spec PRs always get a delta review.
+- **D9.** The owner decided (2026-12-14, decision card): a `risk:low` code PR whose latest review has no P1 merges after its fix commits on green CI, without another review round. `next_step.py` enforces it. Medium, high and spec PRs always get a delta review.
 - **D10.** Every review mode, light included, checks that the risk label is honest; a diff in a high-risk area labelled lower is P1, so it cannot skip G3 through a light review.
-- **D11.** Supersedes D7. Yuri decided (2026-12-14): implementers run on Opus. Reviewers stay by risk (D5). The Opus row of the before/after table no longer holds for implementer threads: about 9-10 of ~13 threads stay on Opus.
+- **D11.** Supersedes D7. The owner decided (2026-12-14): implementers run on Opus. Reviewers stay by risk (D5). The Opus row of the before/after table no longer holds for implementer threads: about 9-10 of ~13 threads stay on Opus.
 - **D8.** `REPORT.md` gets a "Стоимость" section: threads, review rounds and CI runs per lane.
 
 ## Before / after (spec 001, 7 tasks)

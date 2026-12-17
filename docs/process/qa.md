@@ -1,6 +1,6 @@
 # QA: independent, honest testing
 
-Read when writing a spec's test strategy, dispatching a QA thread, or preparing G4. Why (Yuri, 2026-12-14): tests written by the agent that wrote the code tend to be green by design. Quality must be judged by someone who did not build it, and by checks that a weak test cannot pass.
+Read when writing a spec's test strategy, dispatching a QA thread, or preparing G4. Why (the owner, 2026-12-14): tests written by the agent that wrote the code tend to be green by design. Quality must be judged by someone who did not build it, and by checks that a weak test cannot pass.
 
 ## Four layers
 | Layer | Who | When | What it proves |
@@ -49,7 +49,7 @@ After the last lane merges, deploys and `stand-smoke` is green, the orchestrator
 - **Criteria coverage**: QA-owned live tests / scenarios of the spec (`trace.py`). Target 100% at G4.
 - **Mutation score** of lines changed by the spec's lanes (each lane's `qa-mutation` annotation), and the whole-file score from `qa-mutation-full`, dispatched once before the G4 card (`gh api -X POST repos/<owner>/<product>/actions/workflows/qa-mutation-full.yml/dispatches -f ref=main`). Target ≥ 70% for changed lines.
 - **Bugs found by QA** before G4, by severity.
-- **Escaped defects**: bugs Yuri finds at or after G4 (issues labelled `bug` + `escaped`). The number that matters most; target 0.
+- **Escaped defects**: bugs the owner finds at or after G4 (issues labelled `bug` + `escaped`). The number that matters most; target 0.
 
 ## Cost (ADR 0005)
 Counted in worker threads for a 3-lane spec (SC Radio spec 001: 1 spec review, 3 implementers, about 5 review rounds = about 9 threads, mostly Opus):

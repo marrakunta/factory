@@ -2,7 +2,7 @@
 
 - Status: Draft | Approved | Done | Superseded by spec NNN
 - Implements: ADR XXXX, ADR YYYY
-- Owner: Yuri
+- Owner: <name>
 - Door: two-way | one-way (§2.x, §2.y)
 
 <!-- Door checklist. A decision is a one-way door if it touches any of these; write `(one-way door)` in it

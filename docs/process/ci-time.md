@@ -1,6 +1,6 @@
 # CI time: nothing runs for nothing
 
-Read when setting up a product's CI or when a thread is about to run a suite. Why (Yuri, 2026-12-14): wall-clock time and CI minutes count like tokens. ADR 0006 D9, ADR 0007.
+Read when setting up a product's CI or when a thread is about to run a suite. Why (the owner, 2026-12-14): wall-clock time and CI minutes count like tokens. ADR 0006 D9, ADR 0007.
 
 ## Rules
 1. **Each suite once per commit.** `make verify` (local, and the `CI` workflow) is lint, unit and e2e. The QA acceptance suite runs only in `qa-acceptance` (`qa.yml`); `make qa` stays for running it locally on purpose.

@@ -5,12 +5,12 @@
 - Door: two-way
 
 ## Context
-Retro of 2026-12-14 (doc https://claude.ai/artifact/UKMZ8yqiyLUjL6wb4BLwWT). Yuri picked items 1-8 and 11 of its ranked list, and asked that wall-clock time and CI minutes are not spent on runs that change nothing. Measured that day:
+Retro of 2026-12-14 (private artifact). The owner picked items 1-8 and 11 of its ranked list, and asked that wall-clock time and CI minutes are not spent on runs that change nothing. Measured that day:
 - Two gates needed a second tap: auto mode lets a merge through only when the user's own words name that exact action ([auto mode config](https://code.claude.com/docs/en/auto-mode-config)); a card that named no PR, or a tap in another thread, did not count. `autoMode.allow` is not read from repo settings and `/auto-mode-setup` does not run in cloud sessions, so config cannot fix it.
 - `next_step.py` treated an old red `qa-guard` run (before labels were set; `cancel-in-progress: false`) as current.
 - unfold spec 001 took 19 threads for 7 lanes; specs 002-004, each run by one long build thread and one reviewer thread, about 4 for three specs.
 - unfold#53 and factory#17 took 4 review rounds each; findings came in instalments.
-- SC Radio: the phone/desktop layout and "ready but silent" SoundCloud tracks were found by Yuri, not the factory; a QA stand-in missing one client path produced a false bug (sc-radio#15); a hand-flipped expectation was left in a QA PR (unfold#54).
+- SC Radio: the phone/desktop layout and "ready but silent" SoundCloud tracks were found by the owner, not the factory; a QA stand-in missing one client path produced a false bug (sc-radio#15); a hand-flipped expectation was left in a QA PR (unfold#54).
 - CI ran the QA acceptance suite twice per PR (inside `make verify` and in `qa-acceptance`): about 3 min per PR on SC Radio. Main re-ran every suite already green on the merged PR head; docs-only PRs ran the full build and e2e.
 
 ## Decisions

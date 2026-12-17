@@ -3,19 +3,19 @@
 Read when a step is blocked, or before planning work that needs GitHub, Railway or the stands. Checked 2026-12-14.
 
 ## Coordinator (the project chat)
-- **Has:** project memory, project files, starting threads, messages to threads, decision cards, Yuri's connectors.
+- **Has:** project memory, project files, starting threads, messages to threads, decision cards, the owner's connectors.
 - **Has no repo, shell or `gh`, by design:** the chat stays light and cheap; repo work happens in threads. So the coordinator never reads code or runs `next_step.py` itself: it relays to a thread and reads its reply.
-- **Cannot pass a gate to another thread:** a tap on a coordinator card is not attachable as Yuri's approval. Gate cards are posted by the thread that merges (`docs/process/gates.md`).
+- **Cannot pass a gate to another thread:** a tap on a coordinator card is not attachable as the owner's approval. Gate cards are posted by the thread that merges (`docs/process/gates.md`).
 
 ## Threads (lanes, reviews, process work)
 - **Repos:** every repo in the project settings (factory, unfold, sc-radio, ventures) is cloned at start, via the Claude GitHub App. A thread pushes only its own `claude/...` branch.
 - **`gh`: REST only** (`gh api`). GraphQL and `gh pr`/`gh issue` are refused. Draft/ready, review threads and auto-merge go through `gh api repos/<o>/<r>/pulls/<n>/ccr/...`.
 - **Merging a PR works** (`PUT .../merge`). **Pushing main directly is blocked** by auto mode, so every change, status files included, goes through a PR.
 - **Blocked GitHub paths:** deleting branches (`git/refs` DELETE → 403), deployments, environments, Actions variables and secrets. Check runs and commit statuses are readable.
-- **PRs are opened under Yuri's account**, so requesting his review fails (422); assign him instead.
-- **Network:** package registries, GitHub and the hosts in the environment allowlist. The two dev stands were added on 2026-12-14 (`unfold-production-4ff4110b.up.railway.app`, `web-production-55a2d3f6.up.railway.app`); a new stand host must be added in Project settings → Cloud environment → Allowed domains (exact host). Other sites are refused by the proxy.
-- **Connectors:** Yuri's own (Railway, Gmail, Google Drive and Calendar, Notion, Linear). Railway tools are set to "always ask", so every Railway call waits for Yuri's tap: use them only when the work needs it, never for a routine check (use the stand URL or the `stand-smoke` check instead).
-- **Yuri's computer:** reachable only when he links it to a thread; not part of the normal flow.
+- **PRs are opened under the owner's account**, so requesting his review fails (422); assign him instead.
+- **Network:** package registries, GitHub and the hosts in the environment allowlist. Each product's dev stand (`*.up.railway.app`) is listed there by exact host; a new stand host must be added in Project settings → Cloud environment → Allowed domains (exact host). Other sites are refused by the proxy.
+- **Connectors:** The owner's own (Railway, Gmail, Google Drive and Calendar, Notion, Linear). Railway tools are set to "always ask", so every Railway call waits for the owner's tap: use them only when the work needs it, never for a routine check (use the stand URL or the `stand-smoke` check instead).
+- **The owner's computer:** reachable only when he links it to a thread; not part of the normal flow.
 - **Threads cannot start threads.** Ask the coordinator (`message_coordinator`, at most 2000 characters: point to a file instead of pasting).
 
 ## GitHub Actions (product CI)
