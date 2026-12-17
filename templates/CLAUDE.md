@@ -16,6 +16,6 @@
 
 ## Hard rules
 - Done = merged to main with green CI. Never mark anything done before that.
-- No secrets in code, logs or prompts. Never read or edit `.env*` files.
+- No secrets in code, logs or prompts. Never read or edit `.env*` files. `.claude/hooks/guard.py` blocks this, `rm -rf`, force-push, pushes to main and Railway deletions; the formatter hook formats each file you edit.
 - Spec first, then code: build only behaviour a merged spec describes. Never delete a decision; mark it `superseded by` or `deprecated`.
 - One-way-door changes (data model, deletions, auth, money, external contracts) wait for the owner.

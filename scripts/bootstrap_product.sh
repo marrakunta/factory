@@ -15,6 +15,11 @@ cp "$t/primitives.yaml"  "$dest/docs/primitives.yaml"
 cp "$t/github/pull_request_template.md" "$dest/.github/"
 cp "$t/github/ISSUE_TEMPLATE/"*.md "$dest/.github/ISSUE_TEMPLATE/"
 cp "$here/.gitignore" "$dest/.gitignore"
+# Guardrails as hooks (docs/process/guardrails.md): block .env reads, rm -rf, force-push, push to main,
+# Railway deletions; format each edited file with the product's formatter.
+mkdir -p "$dest/.claude/hooks"
+cp "$t/.claude/settings.json" "$dest/.claude/"
+cp "$t/.claude/hooks/"*.py "$dest/.claude/hooks/"
 # Independent QA (docs/process/qa.md): every product gets the same tooling and guard workflows.
 # Left to fill by hand: {{START_COMMAND}}/{{HEALTH_PATH}} in qa/playwright.qa.config.ts, the globs in qa/mutation.json.
 mkdir -p "$dest/.github/workflows"
