@@ -145,6 +145,61 @@ class GuardTest(unittest.TestCase):
         self.assertIn("guard error", p.stderr)
 
 
+class PrePushTest(unittest.TestCase):
+    """The git pre-push hook, run by real git pushes into a local bare remote."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.hooks = HOOKS / "git"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def repo(self, slug):
+        base = Path(self.tmp.name)
+        url = str(base / "remotes" / f"{slug}.git")  # .../marrakunta/ventures.git: the hook reads owner/name from it
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", url], check=True)
+        work = base / ("w_" + slug.replace("/", "_"))
+        subprocess.run(["git", "clone", "-q", url, str(work)], check=True, capture_output=True)
+        for args in (["config", "user.email", "t@t"], ["config", "user.name", "t"], ["config", "commit.gpgsign", "false"],
+                     ["remote", "set-url", "origin", url], ["checkout", "-q", "-b", "main"]):
+            subprocess.run(["git", "-C", str(work), *args], check=True, capture_output=True)
+        self.commit(work, "a")
+        # seed main without the hook, as the history that already exists
+        subprocess.run(["git", "-C", str(work), "push", "-q", "origin", "main"], check=True, capture_output=True)
+        return work
+
+    def commit(self, work, name):
+        (work / name).write_text(name)
+        subprocess.run(["git", "-C", str(work), "add", name], check=True)
+        subprocess.run(["git", "-C", str(work), "commit", "-q", "-m", name], check=True)
+
+    def push(self, work, *args):
+        return subprocess.run(["git", "-C", str(work), "-c", f"core.hooksPath={self.hooks}", "push", "-q", *args],
+                              capture_output=True, text=True)
+
+    def test_main_and_force(self):
+        work = self.repo("marrakunta/unfold")
+        self.commit(work, "b")
+        p = self.push(work, "origin", "main")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("nobody pushes main", p.stderr)
+        self.assertEqual(self.push(work, "origin", "HEAD:claude/x").returncode, 0)
+        self.assertEqual(self.push(work, "origin", "HEAD:feature/y").returncode, 0)
+        subprocess.run(["git", "-C", str(work), "reset", "-q", "--hard", "HEAD~1"], check=True)
+        self.commit(work, "c")
+        self.assertEqual(self.push(work, "--force", "origin", "HEAD:claude/x").returncode, 0)  # claude/* may be rewritten
+        p = self.push(work, "--force", "origin", "HEAD:feature/y")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("rewrites history", p.stderr)
+        self.assertNotEqual(self.push(work, "origin", ":main").returncode, 0)  # deleting main
+
+    def test_ventures_may_push_main(self):
+        work = self.repo("marrakunta/ventures")
+        self.commit(work, "b")
+        self.assertEqual(self.push(work, "origin", "main").returncode, 0)
+
+
 class FormatTest(unittest.TestCase):
     def test_runs_project_formatters_and_stays_silent_without_them(self):
         with tempfile.TemporaryDirectory() as tmp:
