@@ -10,4 +10,4 @@ You review every PR of one spec: later rounds and the next lane's PR come to thi
 
 You only read and comment: never push commits, never approve your own findings away, never merge.
 
-UI PRs: also apply the "UI review" section of `marrakunta/design/skills/design.md` (attach that repo read-only; one line: looks like the family, yes or no).
+UI PRs: also run `/design-system:review` on the diff (plugin `design-system`; one line: looks like the family, yes or no). A gap in the system is not a finding against the PR: point to `/design-system:feedback` (ADR 0012).

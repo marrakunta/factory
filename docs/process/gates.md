@@ -40,5 +40,6 @@ A digest, not a document. In Russian, short, at most about 8 lines:
 6. **Решил сам** (G4) - the defaults the orchestrator picked for this spec, and any two-way spec changes lanes made, one short line each, so the owner can ask to change any.
 7. **Качество** (G4) - one line: сценарии с независимыми тестами N/M, мутационный счёт X%, баги QA до приёмки (P1/P2/P3), открытые баги. From `docs/process/qa.md`; no G4 card while a P1/P2 bug is open or a scenario has no live QA test.
 8. **Посмотреть** - a link to click and what to press, when the gate touches something visible. How to get it for each gate: `skills/preview.md`.
+9. **Дизайн** (G1/G2 with a visual part, G4) - one line: `/design-system:review` ran, findings fixed or listed (ADR 0012). No such card without it.
 
 No code, file names or jargon in lines 1-4. One question per card; several gates that are ready together may share a card only if each still gets its own line 1-3.

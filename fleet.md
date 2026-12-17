@@ -1,6 +1,6 @@
 # Fleet: how the factory works
 
-The process, for the orchestrator only. Workers never read it: `agents/*.md` are self-contained. Change it by a PR. CI keeps this file under 6000 bytes: detail lives in `docs/process/`.
+The process, for the orchestrator only. Workers never read it: `agents/*.md` are self-contained. CI keeps this file under 6000 bytes: detail lives in `docs/process/`.
 
 `factory` holds how we work; each product repo holds what we build.
 
@@ -26,19 +26,21 @@ The process, for the orchestrator only. Workers never read it: `agents/*.md` are
 
 Each gate is one decision card with a digest (`docs/process/gates.md`) naming every PR it merges (`next_step.py card`), posted by the thread that merges them all. Between gates: one merge card per product per round (`next_step.py ready`, ADR 0008). Only the owner's own answer passes a gate; after his yes that thread merges. Everything else the orchestrator decides and logs in `REPORT.md` under "Decided without the owner" (open questions: `docs/process/gates.md`).
 
+UI: only via the `design-system` plugin (ADR 0012).
+
 ## Spec first
 A behaviour change lands in a merged spec before any code. If a lane finds the spec wrong or missing, it stops and the orchestrator opens a spec PR; a one-way door in it gets a card first. Decisions are never deleted: mark them `superseded by ...` or `deprecated`. Bug fixes restoring spec behaviour need no spec change. Unspecified behaviour is P1.
 
 ## The flow for one feature
-1. **ADR.** Pick defaults yourself; grill (`skills/grill.md`) and G1 only for one-way doors (`docs/process/gates.md`).
+1. **ADR.** Pick defaults yourself; grill (`skills/grill.md`) and G1 only for one-way doors.
 2. **Spec** (`skills/spec.md`), with a §3b test strategy → spec PR, full review on Opus; G2 only if one-way. `next_step.py` runs `scripts/door_check.py`.
 3. **Lanes.** `python scripts/open_lanes.py <spec file> --repo <owner>/<product>` prints lane issues from the spec's task table (`--create` opens them).
 4. **Dispatch.** One build thread per spec; at most 2 lanes at once, never on the same files. Start it (Opus) with: `Follow factory/agents/implementer.md. Your brief: python factory/scripts/brief.py lane <N> --repo <owner>/<product>`. When a spec merges, one QA thread (Sonnet): `Follow factory/agents/qa.md, mode acceptance. Brief: python factory/scripts/brief.py qa spec:<NNN> --repo ...`; it is not a lane.
 5. **Drive each PR** only with `python scripts/next_step.py <pr> --repo <owner>/<product> --wait`: it checks the form, waits for CI and prints one `ACTION`, `WAIT`, `NEEDS_OWNER` or `DONE`. Do it.
-6. **Review** when the script asks: the spec's reviewer thread (first time: start it) on the model it names: `Follow factory/agents/reviewer.md. Your brief: python factory/scripts/brief.py review <pr> --repo <owner>/<product>`. No build context. One pass; P1 and cheap P2 go back; the rest become `friction` issues; round 2 is the last.
+6. **Review** when the script asks: the spec's reviewer thread (first time: start it) on the model it names: `Follow factory/agents/reviewer.md. Your brief: python factory/scripts/brief.py review <pr> --repo <owner>/<product>`. One pass; P1 and cheap P2 go back; the rest become `friction` issues; round 2 is the last.
 7. **Merge.** `risk:low`/`medium`: green CI and an approving review of the latest commit (squash). `risk:high` waits for G3: data model, deleting data, auth, secrets, money, external contracts, any one-way door.
 8. **After merge.** Main and `stand-smoke` green (`docs/process/stand-smoke.md`), close the issue, next lane. `REPORT.md` (cost: `scripts/lane_cost.py`) and `projects.yaml` change inside the lane or spec PR.
-9. **Spec done.** Every lane merged, `PRODUCT.md` updated, demo at the top of `REPORT.md`. A fresh QA thread runs mode explore on the stand; P1/P2 bugs get fixed (`docs/process/qa.md`). Then G4.
+9. **Spec done.** Every lane merged, `PRODUCT.md` updated, demo at the top of `REPORT.md`. A fresh QA thread runs mode explore on the stand; P1/P2 bugs get fixed (`docs/process/qa.md`). Design review, then G4.
 
 ## Review by risk
 | PR | Review | Reviewer model |

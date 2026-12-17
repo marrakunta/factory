@@ -128,6 +128,11 @@ def excerpts(repo: str, text: str) -> str:
     return "\n".join(out)
 
 
+# ADR 0012: design rules come only from the plugin, never from the raw repo.
+UI_LINE = ("UI work: load the design-system plugin (skill design-system:design-system) and run "
+           "/design-system:review; gaps go to /design-system:feedback. Never edit DESIGN.md.")
+
+
 def lane_brief(repo: str, number: str) -> str:
     issue = gh_api(f"repos/{repo}/issues/{number}")
     body = issue.get("body") or ""
@@ -136,6 +141,7 @@ def lane_brief(repo: str, number: str) -> str:
         body,
         excerpts(repo, body),
         "Also read: the product's CLAUDE.md and docs/primitives.yaml. Nothing else unless the code needs it.",
+        UI_LINE,
     ])
 
 
@@ -151,6 +157,7 @@ def review_brief(repo: str, number: str) -> str:
         excerpts(repo, pr["title"] + "\n" + pr["body"]),
         "Get the diff with: gh api -H 'Accept: application/vnd.github.diff' "
         f"repos/{repo}/pulls/{number}  (or git diff on a clone for a delta range).",
+        UI_LINE,
     ])
 
 
