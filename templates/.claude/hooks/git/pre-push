@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""git pre-push hook: the push rules of guard.py, checked by git itself.
+
+Why a git hook as well: cloud project threads preload Claude Code before the environment's setup
+script runs, so Claude hooks written by that script never load there. git reads its global config
+on every command, so `core.hooksPath` set by factory/scripts/install_cloud_hooks.sh applies at once.
+It sees the real refs being pushed, so it is exact where guard.py has to parse a command line.
+
+Blocks: pushing or deleting main/master (except DIRECT_PUSH_REPOS), and any non-fast-forward
+(force) push except to claude/* branches. Exit 1 stops the push.
+git calls it as: pre-push <remote-name> <remote-url>, with "<local ref> <local sha> <remote ref> <remote sha>"
+lines on stdin. Tests: factory/tests/test_hooks.py.
+"""
+import re
+import subprocess
+import sys
+
+DIRECT_PUSH_REPOS = ("marrakunta/ventures",)  # keep in sync with guard.py
+PROTECTED = ("refs/heads/main", "refs/heads/master")
+ZERO = re.compile(r"^0+$")
+
+
+def slug(url: str) -> str:
+    m = re.search(r"[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", url)
+    return m.group(1) if m else ""
+
+
+def is_ancestor(old: str, new: str) -> bool:
+    r = subprocess.run(["git", "merge-base", "--is-ancestor", old, new], capture_output=True)
+    if r.returncode in (0, 1):
+        return r.returncode == 0
+    return False  # old commit unknown locally: treat as a rewrite
+
+
+def main() -> int:
+    url = sys.argv[2] if len(sys.argv) > 2 else ""
+    direct = slug(url) in DIRECT_PUSH_REPOS
+    for line in sys.stdin:
+        parts = line.split()
+        if len(parts) != 4:
+            continue
+        _local_ref, local_sha, remote_ref, remote_sha = parts
+        branch = remote_ref.removeprefix("refs/heads/")
+        if remote_ref in PROTECTED and not direct:
+            verb = "delete" if ZERO.match(local_sha) else "push to"
+            return block(f"{verb} {branch}: nobody pushes main; open a PR from your claude/* branch")
+        rewrite = not ZERO.match(local_sha) and not ZERO.match(remote_sha) and not is_ancestor(remote_sha, local_sha)
+        if rewrite and not branch.startswith("claude/"):
+            return block(f"force-push to {branch} rewrites history; only claude/* branches may be rewritten")
+    return 0
+
+
+def block(why: str) -> int:
+    print(f"BLOCKED by factory guard (git pre-push): {why}.\n"
+          "This is a hard rule. If the step is really needed, stop and ask the owner on a yes/no card.", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
