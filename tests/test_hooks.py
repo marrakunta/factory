@@ -8,6 +8,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+# Tests make their own repos and must not pick up a global hooksPath (install_cloud_hooks.sh sets one).
+os.environ["GIT_CONFIG_GLOBAL"] = os.devnull
 ROOT = Path(__file__).resolve().parent.parent
 HOOKS = ROOT / "templates" / ".claude" / "hooks"
 
