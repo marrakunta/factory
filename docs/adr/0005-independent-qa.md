@@ -5,7 +5,7 @@
 - Door: two-way
 
 ## Context
-The owner (QA and test-automation background, 2026-12-14): tests written by the agent that wrote the code tend to be green by design; he wants an independent, honest quality process, with the test strategy designed up front using the best tools. Evidence from the SC Radio pilot the same day:
+The owner (2026-12-14): tests written by the agent that wrote the code tend to be green by design; he wants an independent, honest quality process, with the test strategy designed up front using the best tools. Evidence from the SC Radio pilot the same day:
 - Mutation testing (Stryker) of the existing SC Radio logic killed only 61.5% of mutants: 356 code changes survived every unit test, 243 lines had no unit test at all (SyncEngine 52%, `app.ts` 47%). The suite was green and smell-free.
 - The T2b lane issue listed 3 of its 8 acceptance scenarios: `open_lanes.py` and `brief.py` dropped ranges (`A16-A20`) and suffixes (`A10b`). Nobody noticed, because the same agent reads the brief and writes the tests.
 - Real SoundCloud cannot be reached from thread sandboxes, but GitHub Actions can: the widget plays real tracks in headless Chromium, Go+ previews are detected, and major-label tracks turn out READY but silent there, a failure mode the spec does not name.

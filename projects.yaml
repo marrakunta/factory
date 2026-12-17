@@ -2,7 +2,7 @@
 - name: unfold
   repo: marrakunta/unfold
   local: ~/dev/unfold
-  what: Single-window chat where any phrase can be peeked or dived into; personal AI project and first-class UX playground (B2B parked 2026-12-14).
+  what: Single-window chat where any phrase can be peeked or dived into, built as a UX playground.
   status: active              # setup | active | paused | done
   current: specs 001-004 done (G4 for 003+004 accepted 2026-12-14); next spec not chosen yet
 - name: sc-radio
@@ -14,13 +14,13 @@
 - name: phrases
   repo: marrakunta/phrases
   local: ~/dev/phrases
-  what: Personal native iPhone app; one tap saves the English phrase just heard (film, talk) or said in Russian into flashcards and the Obsidian vault.
+  what: Native iPhone app; one tap saves an English phrase just heard or said into flashcards.
   status: active
   current: spec 001 approved (G1/G2 2026-12-15); lane T1 core package in review (phrases#7); then T2a → (T2b ∥ T3) → T4
 - name: music-bio
   repo: marrakunta/music-bio
   local: ~/dev/music-bio
-  what: Personal music autobiography; life in songs by chapters with YouTube, stories and photos, shared as one link. Web (phone and desktop), Railway.
+  what: Music autobiography: life in songs by chapters with YouTube, stories and photos, shared as one link. Web (phone and desktop), Railway.
   status: setup
   current: look approved (prototype v3, 2026-12-16); ADR 0001 + spec 001 drafted, waiting for the repo
 - name: ventures-dashboard

@@ -74,4 +74,6 @@ Each product repo then carries its own `CLAUDE.md` (rules), `PRODUCT.md` (how it
 
 The factory runs inside a Claude project: the project's instructions tell the coordinator to read `fleet.md`, and the factory and product repos are attached to the project. Every lane, review and QA pass runs as its own thread. Workers get a short brief from `scripts/brief.py` instead of reading the whole process, which keeps token use down (ADR 0003).
 
+Owner-facing text (gate cards, `PRODUCT.md`, `REPORT.md` sections) is in Russian by design; everything agents read is in English.
+
 Change the process by a PR to this repo. Process PRs are reviewed like `risk:low`.
