@@ -77,3 +77,7 @@ The factory runs inside a Claude project: the project's instructions tell the co
 Owner-facing text (gate cards, `PRODUCT.md`, `REPORT.md` sections) is in Russian by design; everything agents read is in English.
 
 Change the process by a PR to this repo. Process PRs are reviewed like `risk:low`.
+
+## License
+
+MIT, see `LICENSE`.

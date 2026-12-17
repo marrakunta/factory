@@ -5,7 +5,7 @@
 - Door: two-way
 
 ## Context
-The owner (2026-12-15 00:12 Berlin): "хотелось бы найти золотую середину" between rigor and weight. Measured on 2026-12-14 (58 merged PRs in sc-radio, unfold, factory; threads of the day):
+The owner (2026-12-15 00:12 Berlin): "I'd like to find a middle ground" between rigor and weight. Measured on 2026-12-14 (58 merged PRs in sc-radio, unfold, factory; threads of the day):
 - Independent QA earns its cost: it found real bugs (unfold #56, #57, #59; sc-radio #25) that review and the implementer's tests missed.
 - A small bug fix took four steps. QA marks a reproduced bug with `test.fail`; the fix makes that test pass, so `test.fail` turns the fix PR red until a second, stacked `qa` PR removes the mark. That means two PRs, two reviews (the QA one on Opus) and two merges, for each bug (unfold#60 for #57, sc-radio#20/#21/#22 the same evening).
 - Merge cards came per PR or per pair, so the owner tapped for nearly every merge. Auto mode needs his named yes for each merge, so the lever is the number of cards, not the rule.
