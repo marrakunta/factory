@@ -99,7 +99,7 @@ def check_env_part(part: str) -> None:
         if is_env_path(t.strip("'\"")):
             raise Blocked("env", f"redirects to or from the secrets file {t!r}; never read or edit .env files")
     head = rest.split()
-    if head and os.path.basename(head[0]) in QUOTED_ARGS_ONLY:
+    if head and os.path.basename(head[0]) in QUOTED_ARGS_ONLY and "$(" not in rest and "`" not in rest:
         return
     for m in ENV_RE.finditer(rest):
         if is_env_path(m.group(1)):
@@ -307,9 +307,12 @@ def check_bash(cmd: str, cwd: str) -> None:
         elif name == "find" and "rm" in toks:
             check_rm(toks[toks.index("rm"):])  # find ... -exec rm -rf {} +
         elif name == "git":
-            args = [t for t in toks[1:] if not t.startswith("-")]
-            if len(args) >= 2 and args[0] in ("checkout", "switch") and "--" not in toks:
-                switched[directory] = args[-1]
+            if len(toks) > 2 and toks[1] in ("checkout", "switch") and "--" not in toks:
+                rest = toks[2:]
+                new = [rest[i + 1] for i, t in enumerate(rest[:-1]) if t in ("-b", "-B", "-c", "-C", "--orphan")]
+                plain = [t for t in rest if not t.startswith("-")]
+                if new or plain:
+                    switched[directory] = new[0] if new else plain[0]
             check_git(toks, directory, switched)
         elif name == "gh":
             check_gh(toks)

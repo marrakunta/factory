@@ -56,7 +56,7 @@ class GuardTest(unittest.TestCase):
 
     def test_env_files(self):
         for cmd in ["cat .env", "cat app/.env.local", "source .env && npm start", "grep KEY ../unfold/.env",
-                    "cp .env.production /tmp/x", "less ~/dev/x/.env", "echo x > .env", "wc -l < .env 2>&1", "python -c 1 < .env", "echo A=1 >> .env", "cat > .env <<EOF\nA=1\nEOF"]:
+                    "cp .env.production /tmp/x", "less ~/dev/x/.env", "echo x > .env", "wc -l < .env 2>&1", "echo $(cat .env)", "printf '%s' \"`cat .env`\"", "python -c 1 < .env", "echo A=1 >> .env", "cat > .env <<EOF\nA=1\nEOF"]:
             self.assertBlocked(cmd, "env")
         for cmd in ["cat .env.example", "cp .env.sample .env.example", "echo $NODE_ENV", "node -e process.env.X",
                     "python -c 'import os; os.environ'", "direnv allow .envrc", "grep -r import.meta.env src",
@@ -104,6 +104,10 @@ class GuardTest(unittest.TestCase):
         self.assertAllowed("git push origin claude/x", cwd=unfold)
         self.assertBlocked("git checkout main && git push", "push")  # feature repo is on claude/x until the checkout
         self.assertBlocked("git switch main && git push origin HEAD", "push")
+        # post-merge reset: -B names the branch, origin/main is only the start point
+        self.assertAllowed("git checkout -B claude/x origin/main && git push --force-with-lease origin HEAD")
+        self.assertAllowed("git checkout -B claude/x origin/main && git push --force-with-lease")
+        self.assertBlocked("git checkout -b main origin/main && git push -u origin HEAD", "push")
         # the data-only ventures repo commits straight to main by its own CLAUDE.md
         self.assertAllowed("git push origin main", cwd=self.repos["ventures"])
         self.assertAllowed("cd ../ventures && git pull && git push", cwd=unfold)
