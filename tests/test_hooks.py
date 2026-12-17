@@ -1,6 +1,7 @@
 """Tests for the guard and formatter hooks in templates/.claude/hooks and their installers.
 Run: python -m unittest discover -s tests"""
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -55,12 +56,13 @@ class GuardTest(unittest.TestCase):
 
     def test_env_files(self):
         for cmd in ["cat .env", "cat app/.env.local", "source .env && npm start", "grep KEY ../unfold/.env",
-                    "cp .env.production /tmp/x", "less ~/dev/x/.env", "python -c 1 < .env", "echo A=1 >> .env", "cat > .env <<EOF\nA=1\nEOF"]:
+                    "cp .env.production /tmp/x", "less ~/dev/x/.env", "echo x > .env", "wc -l < .env 2>&1", "python -c 1 < .env", "echo A=1 >> .env", "cat > .env <<EOF\nA=1\nEOF"]:
             self.assertBlocked(cmd, "env")
         for cmd in ["cat .env.example", "cp .env.sample .env.example", "echo $NODE_ENV", "node -e process.env.X",
                     "python -c 'import os; os.environ'", "direnv allow .envrc", "grep -r import.meta.env src",
                     "git commit -m 'guard: block .env reads'", "cat > CLAUDE.md <<'EOF'\nNever read .env files\nEOF",
-                    "gh api -X POST repos/o/r/issues/1/comments -f body='no .env* in logs'"]:
+                    "gh api -X POST repos/o/r/issues/1/comments -f body='no .env* in logs'",
+                    "grep -rn '\\.env' .gitignore", "echo '.env' >> .gitignore", "printf '.env\\n' >> .dockerignore"]:
             self.assertAllowed(cmd)
         for tool in ["Read", "Edit", "Write"]:
             code, _ = run_hook("guard.py", {"tool_name": tool, "tool_input": {"file_path": "/x/app/.env"}})
@@ -72,7 +74,8 @@ class GuardTest(unittest.TestCase):
 
     def test_rm_rf(self):
         for cmd in ["rm -rf /", "rm -rf ~", "rm -rf .", "rm -fr src", "rm -r -f app", "rm --recursive --force x",
-                    "sudo rm -rf /var", "cd app && rm -Rf *", "rm -rf node_modules/../src", "rm -rf"]:
+                    "sudo rm -rf /var", "cd app && rm -Rf *", "rm -rf node_modules/../src", "rm -rf", "rm -rf /tmp", "rm -rf reports",
+                    "find . -name x -exec rm -rf {} +"]:
             self.assertBlocked(cmd, "rm")
         for cmd in ["rm -rf node_modules", "rm -rf app/dist test-results", "rm -rf /tmp/build-1", "rm -rf /tmp/x/*",
                     "rm -r src/old", "rm -f file.txt", "rm -rf ./coverage", "git rm -rf --cached x"]:
@@ -84,7 +87,10 @@ class GuardTest(unittest.TestCase):
                     "git push --force-with-lease origin feature/y"]:
             self.assertBlocked(cmd, "push")
         for cmd in ["git push -u origin claude/x", "git push --force-with-lease origin claude/x",
-                    "git push --force-with-lease", "git push origin HEAD:claude/x", "git push"]:
+                    "git push --force-with-lease", "git push origin HEAD:claude/x", "git push",
+                    "git push --force-with-lease origin claude/x 2>&1", "git push --force-with-lease origin claude/x 2>&1 | tail -3",
+                    "git push --force-with-lease origin claude/x > /dev/null", "git push -u origin claude/x &> /tmp/log",
+                    "cat > x.sh <<'EOF'\ngit push --force origin \"$B\"\nEOF"]:
             self.assertAllowed(cmd)  # current branch of the feature repo is claude/x
 
     def test_push_main(self):
@@ -96,6 +102,8 @@ class GuardTest(unittest.TestCase):
         self.assertBlocked("cd ../unfold && git push origin main", "push")
         self.assertBlocked(f"git -C {unfold} push", "push")
         self.assertAllowed("git push origin claude/x", cwd=unfold)
+        self.assertBlocked("git checkout main && git push", "push")  # feature repo is on claude/x until the checkout
+        self.assertBlocked("git switch main && git push origin HEAD", "push")
         # the data-only ventures repo commits straight to main by its own CLAUDE.md
         self.assertAllowed("git push origin main", cwd=self.repos["ventures"])
         self.assertAllowed("cd ../ventures && git pull && git push", cwd=unfold)
@@ -108,10 +116,13 @@ class GuardTest(unittest.TestCase):
         self.assertAllowed("gh api repos/marrakunta/unfold/git/refs/heads/main")
         self.assertAllowed("gh api -X PUT repos/marrakunta/ventures/contents/a.md -f content=x")
         self.assertAllowed("gh api -X PUT repos/marrakunta/unfold/pulls/3/merge -f merge_method=squash")
+        self.assertAllowed("gh api -X GET repos/o/r/contents/fleet.md -f ref=main")
+        self.assertAllowed("gh api --method=GET repos/o/r/contents/fleet.md -f ref=main")
+        self.assertBlocked("gh api -X POST repos/o/r/merges -f base=main -f head=claude/x", "push")
 
     def test_railway(self):
         for op in ["delete-service", "delete-volume", "delete-domain", "set-variables", "restore-database-to-time",
-                   "reset-database-password"]:
+                   "reset-database-password", "railway-agent", "run-cloud-agent-task", "reset-bucket-credentials"]:
             code, err = run_hook("guard.py", {"tool_name": f"mcp__Railway__{op}", "tool_input": {"projectId": "p"}})
             self.assertEqual(code, 2, op)
             self.assertIn("(railway)", err)
@@ -174,7 +185,7 @@ class InstallTest(unittest.TestCase):
             for groups in data["hooks"].values():
                 for g in groups:
                     for h in g["hooks"]:
-                        rel = h["command"].split("$CLAUDE_PROJECT_DIR/")[1].rstrip('"')
+                        rel = h["command"].split("$CLAUDE_PROJECT_DIR/")[1].split('"')[0]
                         self.assertTrue((base / rel).exists(), f"{settings}: {rel}")
 
     def test_cloud_install_is_idempotent_and_keeps_other_hooks(self):
@@ -189,11 +200,23 @@ class InstallTest(unittest.TestCase):
             self.assertEqual(len(data["hooks"]["Stop"]), 1)
             self.assertEqual(len(data["hooks"]["PreToolUse"]), 1)
             cmd = data["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
-            self.assertIn(str(HOOKS / "guard.py"), cmd)
-            # the installed command really runs the guard
-            p = subprocess.run(cmd.split(" #")[0], shell=True, input=json.dumps(
-                {"tool_name": "Bash", "tool_input": {"command": "cat .env"}}), capture_output=True, text=True)
+            installed = Path(tmp) / "factory-hooks" / "guard.py"
+            self.assertIn(str(installed), cmd)  # a copy, so checking out an old factory commit keeps the guard
+            bad = json.dumps({"tool_name": "Bash", "tool_input": {"command": "cat .env"}})
+            p = subprocess.run(cmd, shell=True, input=bad, capture_output=True, text=True)
             self.assertEqual(p.returncode, 2)
+            # a missing hook script allows the call instead of blocking every tool
+            installed.unlink()
+            p = subprocess.run(cmd, shell=True, input=bad, capture_output=True, text=True)
+            self.assertEqual(p.returncode, 0)
+
+    def test_template_commands_allow_when_script_missing(self):
+        data = json.loads((ROOT / "templates/.claude/settings.json").read_text())
+        cmd = data["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+        with tempfile.TemporaryDirectory() as tmp:
+            p = subprocess.run(cmd, shell=True, input="{}", capture_output=True, text=True,
+                               env={**os.environ, "CLAUDE_PROJECT_DIR": tmp})
+            self.assertEqual(p.returncode, 0)
 
     def test_bootstrap_copies_hooks(self):
         with tempfile.TemporaryDirectory() as tmp:

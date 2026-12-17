@@ -31,18 +31,19 @@ DIRECT_PUSH_REPOS = ("marrakunta/ventures",)
 PROTECTED_BRANCHES = ("main", "master")
 # Folders that rm -rf may remove anywhere: build output and caches that are rebuilt on demand.
 DISPOSABLE = {
-    "node_modules", "dist", "build", "out", ".next", ".nuxt", ".svelte-kit", ".turbo", ".vite",
-    "coverage", ".nyc_output", "test-results", "playwright-report", "blob-report", "reports",
+    "node_modules", "dist", "build", ".next", ".nuxt", ".svelte-kit", ".turbo", ".vite",
+    "coverage", ".nyc_output", "test-results", "playwright-report", "blob-report",
     ".stryker-tmp", "mutants", "__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache",
-    ".venv", "venv", ".build", "DerivedData", ".gradle", "target", "tmp", ".tmp", ".cache",
+    ".venv", "venv", ".build", "DerivedData", ".gradle", "target", ".tmp", ".cache",
 }
 ENV_OK_SUFFIXES = (".example", ".sample", ".template", ".dist", ".defaults")
-ENV_RE = re.compile(r"(?<![\w.$-])((?:[\w./~${}-]*/)?\.env(?:\.[\w.-]+)?)(?![\w.-])")
+ENV_RE = re.compile(r"(?<![\w.$\\-])((?:[\w./~${}-]*/)?\.env(?:\.[\w.-]+)?)(?![\w.-])")
 RAILWAY_TOOL_RE = re.compile(r"^mcp__.*railway[^_]*__(?P<op>.+)$", re.I)
 RAILWAY_BLOCKED_OPS = re.compile(
     r"^(delete-.*|set-variables|restore-.*|reset-database-password|revert-database-major-upgrade"
     r"|upgrade-database-major-version|disable-database-feature|uninstall-database-extension"
-    r"|drop-database-index)$"
+    r"|drop-database-index|reset-bucket-credentials"
+    r"|railway-agent|run-cloud-agent-task|respond-cloud-agent-task)$"  # agents can delete or set variables themselves
 )
 FILE_TOOLS = {"Read", "Edit", "Write", "MultiEdit", "NotebookEdit"}
 SEGMENT_SPLIT = re.compile(r"\|\||&&|[;|&\n]")
@@ -75,10 +76,39 @@ def prose_free(cmd: str) -> str:
     return MESSAGE_RE.sub(" ", cmd)
 
 
-def check_env_text(text: str) -> None:
-    for m in ENV_RE.finditer(prose_free(text)):
+FD_DUP_RE = re.compile(r"\d*>&\d+|\d*<&\d+|>&-")          # 2>&1, >&2: no file involved
+REDIRECT_RE = re.compile(r"(?:\d*>>?|<(?!<)|&>>?)\s*([^\s;|&<>]+)")  # > f, 2>> f, < f, &> f
+HEREDOC_START_RE = re.compile(r"<<-?\s*(['\"]?)\w+\1")
+QUOTED_ARGS_ONLY = {"echo", "printf"}  # `echo '.env' >> .gitignore` writes the word, it reads no file
+
+
+def normalize(cmd: str) -> str:
+    """Heredoc bodies and messages out, fd duplications out, so `2>&1` is not split on `&`."""
+    return FD_DUP_RE.sub(" ", prose_free(cmd))
+
+
+def strip_redirects(part: str) -> tuple[str, list[str]]:
+    """(the part without redirections and heredoc markers, the redirect targets)."""
+    targets = REDIRECT_RE.findall(HEREDOC_START_RE.sub(" ", part))
+    return REDIRECT_RE.sub(" ", HEREDOC_START_RE.sub(" ", part)), targets
+
+
+def check_env_part(part: str) -> None:
+    rest, targets = strip_redirects(part)
+    for t in targets:
+        if is_env_path(t.strip("'\"")):
+            raise Blocked("env", f"redirects to or from the secrets file {t!r}; never read or edit .env files")
+    head = rest.split()
+    if head and os.path.basename(head[0]) in QUOTED_ARGS_ONLY:
+        return
+    for m in ENV_RE.finditer(rest):
         if is_env_path(m.group(1)):
             raise Blocked("env", f"touches the secrets file {m.group(1)!r}; never read or edit .env files")
+
+
+def check_env_text(text: str) -> None:
+    for part in SEGMENT_SPLIT.split(normalize(text)):
+        check_env_part(part)
 
 
 # ---------------------------------------------------------------- shell parsing
@@ -86,8 +116,8 @@ def check_env_text(text: str) -> None:
 def segments(cmd: str) -> list[list[str]]:
     """Split a shell command into simple commands, each as a token list (best effort)."""
     out = []
-    for part in SEGMENT_SPLIT.split(cmd):
-        part = part.strip().lstrip("({").strip()
+    for part in SEGMENT_SPLIT.split(normalize(cmd)):
+        part = strip_redirects(part)[0].strip().lstrip("({").strip()
         if not part:
             continue
         try:
@@ -156,7 +186,7 @@ def branch_of(ref: str) -> str:
     return re.sub(r"^refs/heads/", "", ref)
 
 
-def check_git_push(args: list[str], cwd: str) -> None:
+def check_git_push(args: list[str], cwd: str, current: str | None = None) -> None:
     """args: everything after `git`, with -C handled by the caller."""
     i = args.index("push")
     rest = args[i + 1:]
@@ -189,13 +219,13 @@ def check_git_push(args: list[str], cwd: str) -> None:
         if spec.startswith(":"):
             delete = True
         if dst in ("HEAD", "@") or spec in ("HEAD", "@"):
-            dst = git_in(cwd, "symbolic-ref", "--short", "-q", "HEAD") if dst in ("HEAD", "@") else dst
+            dst = (current or git_in(cwd, "symbolic-ref", "--short", "-q", "HEAD")) if dst in ("HEAD", "@") else dst
         targets.append(branch_of(dst))
     if not refspecs:
         if everything:
             targets = list(PROTECTED_BRANCHES)
         else:
-            current = git_in(cwd, "symbolic-ref", "--short", "-q", "HEAD")
+            current = current or git_in(cwd, "symbolic-ref", "--short", "-q", "HEAD")
             targets = [current] if current else []
     if force:
         raise Blocked("push", "force-push rewrites history; use --force-with-lease, and only on your claude/* branch")
@@ -207,7 +237,7 @@ def check_git_push(args: list[str], cwd: str) -> None:
         raise Blocked("push", f"{verb} {hits[0]}: nobody pushes main; open a PR from your claude/* branch")
 
 
-def check_git(toks: list[str], cwd: str) -> None:
+def check_git(toks: list[str], cwd: str, switched: dict[str, str] | None = None) -> None:
     args, directory = toks[1:], cwd
     while args and args[0].startswith("-"):
         if args[0] == "-C" and len(args) > 1:
@@ -218,26 +248,30 @@ def check_git(toks: list[str], cwd: str) -> None:
         else:
             args = args[1:]
     if args and args[0] == "push":
-        check_git_push(args, directory)
+        check_git_push(args, directory, (switched or {}).get(directory))
 
 
 def check_gh(toks: list[str]) -> None:
     if len(toks) < 2 or toks[1] != "api":
         return
     joined = " ".join(toks)
-    method = "GET"
+    method, explicit = "GET", False
     for j, t in enumerate(toks):
         if t in ("-X", "--method") and j + 1 < len(toks):
-            method = toks[j + 1].upper()
-        elif t.startswith(("-X", "--method=")) and len(t) > 2 and t not in ("-X", "--method"):
-            method = t.split("=", 1)[-1].lstrip("-X").upper() or method
+            method, explicit = toks[j + 1].upper(), True
+        elif t.startswith("--method="):
+            method, explicit = t.split("=", 1)[1].upper(), True
+        elif t.startswith("-X") and len(t) > 2:
+            method, explicit = t[2:].upper(), True
     has_fields = any(t in ("-f", "-F", "--field", "--raw-field", "--input") for t in toks)
-    if method == "GET" and has_fields:
-        method = "POST"  # gh api turns fields into a POST
+    if method == "GET" and has_fields and not explicit:
+        method = "POST"  # gh api turns fields into a POST unless a method is given
     if method == "GET":
         return
     if any(f"repos/{r}/" in joined for r in DIRECT_PUSH_REPOS):
         return
+    if re.search(r"/merges\b", joined) and re.search(r"\bbase=(main|master)\b", joined):
+        raise Blocked("push", "gh api merges into main writes a merge commit straight to main")
     if re.search(r"git/refs/heads/(main|master)\b", joined):
         raise Blocked("push", f"gh api {method} on the main branch ref")
     if re.search(r"/contents/", joined) and method in ("PUT", "DELETE", "POST"):
@@ -263,14 +297,20 @@ def check_railway_cli(toks: list[str]) -> None:
 def check_bash(cmd: str, cwd: str) -> None:
     check_env_text(cmd)
     directory = cwd
+    switched: dict[str, str] = {}  # branch a `git checkout X &&` earlier in this command moves to, per folder
     for toks in segments(cmd):
         name = toks[0]
         if name == "cd" and len(toks) > 1:
             directory = os.path.normpath(os.path.join(directory, os.path.expanduser(toks[1])))
         elif name == "rm":
             check_rm(toks)
+        elif name == "find" and "rm" in toks:
+            check_rm(toks[toks.index("rm"):])  # find ... -exec rm -rf {} +
         elif name == "git":
-            check_git(toks, directory)
+            args = [t for t in toks[1:] if not t.startswith("-")]
+            if len(args) >= 2 and args[0] in ("checkout", "switch") and "--" not in toks:
+                switched[directory] = args[-1]
+            check_git(toks, directory, switched)
         elif name == "gh":
             check_gh(toks)
         elif name == "railway":
