@@ -1,0 +1,208 @@
+"""Tests for the guard and formatter hooks in templates/.claude/hooks and their installers.
+Run: python -m unittest discover -s tests"""
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+HOOKS = ROOT / "templates" / ".claude" / "hooks"
+
+
+def run_hook(name, payload):
+    p = subprocess.run([sys.executable, str(HOOKS / name)], input=json.dumps(payload),
+                       capture_output=True, text=True, timeout=30)
+    return p.returncode, p.stderr
+
+
+def git(repo, *args):
+    subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+
+
+class GuardTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        base = Path(cls.tmp.name)
+        cls.repos = {}
+        for slug, branch in [("marrakunta/unfold", "main"), ("marrakunta/ventures", "main"),
+                             ("marrakunta/feature", "claude/x")]:
+            repo = base / slug.split("/")[1]
+            repo.mkdir()
+            git(repo, "init", "-q", "-b", branch)
+            git(repo, "remote", "add", "origin", f"https://github.com/{slug}.git")
+            cls.repos[slug.split("/")[1]] = repo
+        cls.base = base
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def bash(self, cmd, cwd=None):
+        return run_hook("guard.py", {"tool_name": "Bash", "tool_input": {"command": cmd},
+                                     "cwd": str(cwd or self.repos["feature"])})
+
+    def assertBlocked(self, cmd, rule, cwd=None):
+        code, err = self.bash(cmd, cwd)
+        self.assertEqual(code, 2, f"not blocked: {cmd}")
+        self.assertIn(f"({rule})", err)
+
+    def assertAllowed(self, cmd, cwd=None):
+        code, err = self.bash(cmd, cwd)
+        self.assertEqual(code, 0, f"blocked: {cmd}\n{err}")
+
+    def test_env_files(self):
+        for cmd in ["cat .env", "cat app/.env.local", "source .env && npm start", "grep KEY ../unfold/.env",
+                    "cp .env.production /tmp/x", "less ~/dev/x/.env", "python -c 1 < .env", "echo A=1 >> .env", "cat > .env <<EOF\nA=1\nEOF"]:
+            self.assertBlocked(cmd, "env")
+        for cmd in ["cat .env.example", "cp .env.sample .env.example", "echo $NODE_ENV", "node -e process.env.X",
+                    "python -c 'import os; os.environ'", "direnv allow .envrc", "grep -r import.meta.env src",
+                    "git commit -m 'guard: block .env reads'", "cat > CLAUDE.md <<'EOF'\nNever read .env files\nEOF",
+                    "gh api -X POST repos/o/r/issues/1/comments -f body='no .env* in logs'"]:
+            self.assertAllowed(cmd)
+        for tool in ["Read", "Edit", "Write"]:
+            code, _ = run_hook("guard.py", {"tool_name": tool, "tool_input": {"file_path": "/x/app/.env"}})
+            self.assertEqual(code, 2)
+            code, _ = run_hook("guard.py", {"tool_name": tool, "tool_input": {"file_path": "/x/.env.example"}})
+            self.assertEqual(code, 0)
+        code, _ = run_hook("guard.py", {"tool_name": "Grep", "tool_input": {"pattern": "K", "path": "server/.env"}})
+        self.assertEqual(code, 2)
+
+    def test_rm_rf(self):
+        for cmd in ["rm -rf /", "rm -rf ~", "rm -rf .", "rm -fr src", "rm -r -f app", "rm --recursive --force x",
+                    "sudo rm -rf /var", "cd app && rm -Rf *", "rm -rf node_modules/../src", "rm -rf"]:
+            self.assertBlocked(cmd, "rm")
+        for cmd in ["rm -rf node_modules", "rm -rf app/dist test-results", "rm -rf /tmp/build-1", "rm -rf /tmp/x/*",
+                    "rm -r src/old", "rm -f file.txt", "rm -rf ./coverage", "git rm -rf --cached x"]:
+            self.assertAllowed(cmd)
+
+    def test_force_push(self):
+        for cmd in ["git push --force", "git push -f origin claude/x", "git push origin +claude/x",
+                    "git push -uf origin claude/x", "git push --mirror", "git push --force-with-lease origin main",
+                    "git push --force-with-lease origin feature/y"]:
+            self.assertBlocked(cmd, "push")
+        for cmd in ["git push -u origin claude/x", "git push --force-with-lease origin claude/x",
+                    "git push --force-with-lease", "git push origin HEAD:claude/x", "git push"]:
+            self.assertAllowed(cmd)  # current branch of the feature repo is claude/x
+
+    def test_push_main(self):
+        unfold = self.repos["unfold"]
+        for cmd in ["git push origin main", "git push origin HEAD:main", "git push origin claude/x:refs/heads/main",
+                    "git push", "git push -u origin HEAD", "git push origin :main", "git push --delete origin master",
+                    "git push --all origin"]:
+            self.assertBlocked(cmd, "push", cwd=unfold)
+        self.assertBlocked("cd ../unfold && git push origin main", "push")
+        self.assertBlocked(f"git -C {unfold} push", "push")
+        self.assertAllowed("git push origin claude/x", cwd=unfold)
+        # the data-only ventures repo commits straight to main by its own CLAUDE.md
+        self.assertAllowed("git push origin main", cwd=self.repos["ventures"])
+        self.assertAllowed("cd ../ventures && git pull && git push", cwd=unfold)
+
+    def test_gh_api_writes_to_main(self):
+        self.assertBlocked("gh api -X PATCH repos/marrakunta/unfold/git/refs/heads/main -f sha=abc", "push")
+        self.assertBlocked("gh api -X DELETE repos/marrakunta/unfold/git/refs/heads/main", "push")
+        self.assertBlocked("gh api -X PUT repos/marrakunta/unfold/contents/a.md -f message=m -f content=x", "push")
+        self.assertAllowed("gh api -X PUT repos/marrakunta/unfold/contents/a.md -f content=x -f branch=claude/x")
+        self.assertAllowed("gh api repos/marrakunta/unfold/git/refs/heads/main")
+        self.assertAllowed("gh api -X PUT repos/marrakunta/ventures/contents/a.md -f content=x")
+        self.assertAllowed("gh api -X PUT repos/marrakunta/unfold/pulls/3/merge -f merge_method=squash")
+
+    def test_railway(self):
+        for op in ["delete-service", "delete-volume", "delete-domain", "set-variables", "restore-database-to-time",
+                   "reset-database-password"]:
+            code, err = run_hook("guard.py", {"tool_name": f"mcp__Railway__{op}", "tool_input": {"projectId": "p"}})
+            self.assertEqual(code, 2, op)
+            self.assertIn("(railway)", err)
+        for op in ["list-services", "get-status", "list-variables", "redeploy", "list-deployments"]:
+            code, _ = run_hook("guard.py", {"tool_name": f"mcp__Railway__{op}", "tool_input": {}})
+            self.assertEqual(code, 0, op)
+        for cmd in ["railway delete", "railway down", "railway variables --set A=1", "railway variables set A=1",
+                    "railway volume delete v", "railway environment delete pr-3"]:
+            self.assertBlocked(cmd, "railway")
+        for cmd in ["railway logs", "railway status", "railway variables", "railway up --detach"]:
+            self.assertAllowed(cmd)
+
+    def test_broken_input_fails_open(self):
+        p = subprocess.run([sys.executable, str(HOOKS / "guard.py")], input="not json", capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0)
+        self.assertIn("guard error", p.stderr)
+
+
+class FormatTest(unittest.TestCase):
+    def test_runs_project_formatters_and_stays_silent_without_them(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            log = root / "calls.log"
+            # fake prettier and ruff that record their arguments
+            for path, body in [(root / "node_modules/.bin/prettier", "prettier"), (root / "server/.venv/bin/ruff", "ruff")]:
+                path.parent.mkdir(parents=True)
+                path.write_text(f'#!/bin/sh\necho "{body} $*" >> "{log}"\n')
+                path.chmod(0o755)
+            (root / ".prettierrc.json").write_text("{}")
+            (root / "server").mkdir(exist_ok=True)
+            (root / "server/pyproject.toml").write_text("[tool.ruff]\nline-length = 100\n")
+            ts, py, txt = root / "src/a.ts", root / "server/b.py", root / "notes.txt"
+            for f in (ts, py, txt):
+                f.parent.mkdir(exist_ok=True)
+                f.write_text("x")
+            for f in (ts, py, txt, root / "missing.ts"):
+                code, _ = run_hook("format.py", {"tool_name": "Write", "tool_input": {"file_path": str(f)}})
+                self.assertEqual(code, 0)
+            calls = log.read_text().splitlines()
+            self.assertEqual(len(calls), 2, calls)
+            self.assertTrue(calls[0].startswith("prettier --write") and calls[0].endswith("src/a.ts"))
+            self.assertTrue(calls[1].startswith("ruff format") and calls[1].endswith("server/b.py"))
+
+    def test_no_config_no_call(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            (root / "a.py").write_text("x")
+            (root / "pyproject.toml").write_text("[project]\nname='x'\n")
+            code, _ = run_hook("format.py", {"tool_name": "Edit", "tool_input": {"file_path": str(root / "a.py")}})
+            self.assertEqual(code, 0)
+
+
+class InstallTest(unittest.TestCase):
+    def test_settings_point_at_existing_hooks(self):
+        for settings, base in [(ROOT / "templates/.claude/settings.json", ROOT / "templates"),
+                               (ROOT / ".claude/settings.json", ROOT)]:
+            data = json.loads(settings.read_text())
+            for groups in data["hooks"].values():
+                for g in groups:
+                    for h in g["hooks"]:
+                        rel = h["command"].split("$CLAUDE_PROJECT_DIR/")[1].rstrip('"')
+                        self.assertTrue((base / rel).exists(), f"{settings}: {rel}")
+
+    def test_cloud_install_is_idempotent_and_keeps_other_hooks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "settings.json"
+            target.write_text(json.dumps({"model": "x", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "s"}]}]}}))
+            for _ in range(2):
+                subprocess.run(["bash", str(ROOT / "scripts/install_cloud_hooks.sh"), str(target)], check=True,
+                               capture_output=True)
+            data = json.loads(target.read_text())
+            self.assertEqual(data["model"], "x")
+            self.assertEqual(len(data["hooks"]["Stop"]), 1)
+            self.assertEqual(len(data["hooks"]["PreToolUse"]), 1)
+            cmd = data["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+            self.assertIn(str(HOOKS / "guard.py"), cmd)
+            # the installed command really runs the guard
+            p = subprocess.run(cmd.split(" #")[0], shell=True, input=json.dumps(
+                {"tool_name": "Bash", "tool_input": {"command": "cat .env"}}), capture_output=True, text=True)
+            self.assertEqual(p.returncode, 2)
+
+    def test_bootstrap_copies_hooks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "p"
+            subprocess.run(["bash", str(ROOT / "scripts/bootstrap_product.sh"), str(dest), "p"], check=True,
+                           capture_output=True)
+            for f in ["settings.json", "hooks/guard.py", "hooks/format.py"]:
+                self.assertTrue((dest / ".claude" / f).exists(), f)
+
+
+if __name__ == "__main__":
+    unittest.main()
