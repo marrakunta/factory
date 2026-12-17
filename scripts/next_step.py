@@ -4,7 +4,7 @@ and does exactly what it says, instead of remembering the process.
 
 Usage: python scripts/next_step.py <pr-number> [--repo owner/name] [--wait [seconds]]
        python scripts/next_step.py card <owner/repo#N> [<owner/repo#N> ...] [--gate G3|G4|merge]
-         prints the decision card for Yuri that names every PR to merge (docs/process/gates.md)
+         prints the decision card for the owner that names every PR to merge (docs/process/gates.md)
        python scripts/next_step.py ready <owner/repo> [<owner/repo> ...]
          one card for EVERY open PR that is ready to merge in these repos (ADR 0008 D2: one card per batch)
 
@@ -14,13 +14,13 @@ Usage: python scripts/next_step.py <pr-number> [--repo owner/name] [--wait [seco
 Output starts with one keyword:
   ACTION       do this now, then run the script again
   WAIT         nothing to do yet; run again in a few minutes
-  NEEDS_YURI   stop this lane and add the item to "Needs you" in REPORT.md
+  NEEDS_OWNER  stop this lane and add the item to "Needs you" in REPORT.md
   DONE         the PR is finished
 
 Needs the GitHub CLI (`gh`) logged in; uses only `gh api` (REST). Review verdicts are read from PR comments
 that contain "Verdict: APPROVE" or "Verdict: CHANGES" (see the review skill).
-Gate G3 approval: Yuri says yes in chat; the orchestrator then posts a PR comment
-starting with "G3 approved by Yuri in chat" that links to his answer.
+Gate G3 approval: the owner says yes in chat; the orchestrator then posts a PR comment
+starting with "G3 approved by the owner in chat" that links to their answer.
 """
 import json
 import re
@@ -32,6 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import door_check  # noqa: E402
+import risk_tier  # noqa: E402
 
 MAX_REVIEW_ROUNDS = 2  # round 2 is the last: delta plus the P1s still open (ADR 0008 D3, was 3 in ADR 0006 D2)
 END_OF_SPEC_LABEL = "review:end-of-spec"  # ADR 0006 D5: experiment, one spec at a time
@@ -191,6 +192,7 @@ def gh_pr(number: str, repo: str | None = None) -> dict:
         "repo": base.removeprefix("repos/"),
         "doorProblems": door_problems,
         "touchesQa": touches_qa(files),
+        "files": [f["filename"] for f in files],
         "lastLane": any(f["filename"] == "PRODUCT.md" for f in files),
         "requiredChecks": list(QA_REQUIRED) if has_qa(base, pr["base"]["sha"]) else [],
         "qaCoverage": qa_coverage(base, sha, pr.get("title", "") + "\n" + (pr.get("body") or ""))
@@ -292,10 +294,10 @@ def verdicts(pr: dict) -> list[tuple[str, str]]:
     return sorted(found)
 
 
-def yuri_said_merge(pr: dict, after: str) -> bool:
+def owner_said_merge(pr: dict, after: str) -> bool:
     for c in pr.get("comments") or []:
         body = (c.get("body") or "").strip()
-        if body.startswith("G3 approved by Yuri in chat") and (c.get("createdAt") or "") > after:
+        if body.startswith("G3 approved by the owner in chat") and (c.get("createdAt") or "") > after:
             return True
     return False
 
@@ -383,6 +385,23 @@ def review_plan(pr: dict, earlier_verdicts: int) -> tuple[str, str]:
     return "full", model
 
 
+def risk_floor(pr: dict) -> str | None:
+    """ADR 0010: the changed paths and size set the lowest allowed risk label; the label may be higher, never lower."""
+    if pr.get("files") is None:
+        return None
+    computed, why = risk_tier.tier_for(pr["files"], pr.get("changedLines", 0))
+    label = risk_of(pr)
+    if not risk_tier.above(computed, label):
+        return None
+    n, repo = pr["number"], pr["repo"]
+    gate = " It now waits for gate G3 after review." if computed == "high" else ""
+    return (f"ACTION: PR #{n} is labelled risk:{label} but its changes make it risk:{computed} ({why}). Raise it:\n"
+            f"gh api -X DELETE repos/{repo}/issues/{n}/labels/risk%3A{label}\n"
+            f"gh api repos/{repo}/issues/{n}/labels -f 'labels[]=risk:{computed}'\n"
+            f"Then change the PR form's line to '- Risk: {computed}' (gh api -X PATCH repos/{repo}/pulls/{n} -F body=@<file>) "
+            f"and run this again.{gate}")
+
+
 def decide(pr: dict) -> str:
     n = pr["number"]
     state = pr.get("state")
@@ -395,6 +414,10 @@ def decide(pr: dict) -> str:
     risk = risk_of(pr)
     if risk not in {"low", "medium", "high"}:
         return f"ACTION: add exactly one label risk:low, risk:medium or risk:high to PR #{n}, matching the PR template."
+
+    floor = risk_floor(pr)
+    if floor:
+        return floor
 
     if pr.get("isDraft"):
         return f"ACTION: gh api -X POST repos/{pr['repo']}/pulls/{n}/ccr/ready_for_review"
@@ -423,7 +446,7 @@ def decide(pr: dict) -> str:
     all_verdicts = verdicts(pr)
     rounds = sum(1 for _, v in all_verdicts if v == "CHANGES")
     if rounds >= MAX_REVIEW_ROUNDS:
-        return (f"NEEDS_YURI: PR #{n} failed review {rounds} times (round 2 is the last, ADR 0008 D3): a P1 is still open. "
+        return (f"NEEDS_OWNER: PR #{n} failed review {rounds} times (round 2 is the last, ADR 0008 D3): a P1 is still open. "
                 "Summarise the disagreement in REPORT.md and put it in the next batch card as a question.")
 
     current = [v for ts, v in all_verdicts if ts > head_time]
@@ -450,28 +473,28 @@ def decide(pr: dict) -> str:
                 f"from the latest review on PR #{n}. Turn P3 into friction issues.")
 
     approved_at = ([ts for ts, v in all_verdicts if ts > head_time and v == "APPROVE"] or [head_time])[-1]
-    if risk == "high" and not yuri_said_merge(pr, approved_at):
-        return (f"NEEDS_YURI: gate G3. PR #{n} is risk:high and approved by review. "
-                "The thread that merges this PR posts the G3 decision card in its own thread. Only after his own yes, comment "
-                "'G3 approved by Yuri in chat: <link>' on the PR and run this again.\n"
+    if risk == "high" and not owner_said_merge(pr, approved_at):
+        return (f"NEEDS_OWNER: gate G3. PR #{n} is risk:high and approved by review. "
+                "The thread that merges this PR posts the G3 decision card in its own thread. Only after their own yes, comment "
+                "'G3 approved by the owner in chat: <link>' on the PR and run this again.\n"
                 + card([f"{pr['repo']}#{n}"], "G3"))
 
     return (f"ACTION: gh api -X PUT repos/{pr['repo']}/pulls/{n}/merge -f merge_method=squash\n"
             f"Then, optional (some sessions may not delete branches; skip on 403): "
             f"gh api -X DELETE repos/{pr['repo']}/git/refs/heads/{pr['headRefName']}\n"
             "If auto mode blocks the merge: do not retry. Post one card for every PR you are about to merge "
-            "(python factory/scripts/next_step.py card <owner/repo#N> ...), wait for Yuri's yes, then merge exactly those.")
+            "(python factory/scripts/next_step.py card <owner/repo#N> ...), wait for the owner's yes, then merge exactly those.")
 
 
 def short(ref: str) -> str:
-    """marrakunta/unfold#53 -> unfold#53 (what Yuri reads on the card)."""
+    """marrakunta/unfold#53 -> unfold#53 (what the owner reads on the card)."""
     return ref.split("/", 1)[-1]
 
 
 def card(refs: list[str], gate: str = "merge") -> str:
     """Decision card text that names the exact action and every target. Auto mode lets a merge
     through only when the user's own words name that action (docs/process/gates.md), so the
-    option Yuri taps must spell out the PRs, and the thread that posts the card merges them all."""
+    option the owner taps must spell out the PRs, and the thread that posts the card merges them all."""
     names = " и ".join(short(r) for r in refs) if len(refs) <= 2 else ", ".join(short(r) for r in refs)
     question = {"G3": f"G3: разрешаешь смержить {names}?", "G4": f"G4: принимаешь фичу и мержим {names}?"}.get(
         gate, f"Смержить {names}?")
@@ -482,7 +505,7 @@ def card(refs: list[str], gate: str = "merge") -> str:
             f"  question: {question}\n"
             f"  option 0 (recommended): label '{label}', consequence 'Смержу {names} (squash) на зелёном CI.'\n"
             "  option 1: label 'Нет, сначала покажи', consequence 'Ничего не мержу, пришлю, что меняется.'\n"
-            "After his yes on option 0 this same thread merges exactly these PRs, each on green CI.")
+            "After their yes on option 0 this same thread merges exactly these PRs, each on green CI.")
 
 
 MERGE_READY = "ACTION: gh api -X PUT"
@@ -490,7 +513,7 @@ MERGE_READY = "ACTION: gh api -X PUT"
 
 def ready(repos: list[str]) -> str:
     """ADR 0008 D2: one merge card per batch. Every open PR in these repos whose next step is the merge
-    goes on ONE card; the thread that posts it merges them all after Yuri's yes."""
+    goes on ONE card; the thread that posts it merges them all after the owner's yes."""
     refs, notes, shas = [], [], []
     for repo in repos:
         for pr in gh_api(f"repos/{repo}/pulls?state=open&per_page=50"):

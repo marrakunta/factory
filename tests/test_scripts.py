@@ -59,10 +59,28 @@ class NextStep(unittest.TestCase):
             label = text.split("label '")[1].split("'")[0]
             self.assertLessEqual(len(label.encode()), 40)
 
+    def test_changed_paths_raise_the_risk_label_never_lower_it(self):
+        out = next_step.decide(pr(files=[".github/workflows/ci.yml", "src/a.ts"]))
+        self.assertTrue(out.startswith("ACTION: PR #5 is labelled risk:low but its changes make it risk:high"), out)
+        self.assertIn("CI workflow: .github/workflows/ci.yml", out)
+        self.assertIn("labels/risk%3Alow", out)
+        self.assertIn("labels[]=risk:high", out)
+        self.assertIn("gate G3", out)
+        medium = next_step.decide(pr(files=["src/a.ts"]))
+        self.assertIn("risk:medium (code change)", medium)
+        self.assertNotIn("G3", medium)
+        big = next_step.decide(pr(files=["docs/a.md"], changedLines=900))
+        self.assertIn("risk:medium (900 changed lines > 400)", big)
+        # label at or above the computed tier: no action from the floor
+        self.assertNotIn("its changes make it", next_step.decide(pr(files=["docs/a.md", "tests/test_x.py"])))
+        self.assertNotIn("its changes make it", next_step.decide(
+            pr(files=["docs/a.md"], labels=[{"name": "risk:high"}], body=FORM.replace("Risk: low", "Risk: high"))))
+        self.assertNotIn("its changes make it", next_step.decide(pr()))  # no file list (old callers)
+
     def test_high_risk_gate_prints_the_card(self):
         approved = [{"body": "Verdict: APPROVE", "createdAt": "2026-01-02T00:00:00Z"}]
         out = next_step.decide(pr(labels=[{"name": "risk:high"}], comments=approved))
-        self.assertTrue(out.startswith("NEEDS_YURI"))
+        self.assertTrue(out.startswith("NEEDS_OWNER"))
         self.assertIn("G3: разрешаешь смержить r#5?", out)
 
     def test_second_round_is_the_last_closing_delta_and_then_stops(self):
@@ -71,7 +89,7 @@ class NextStep(unittest.TestCase):
                commits=[{"committedDate": "2026-01-01T03:00:00Z", "sha": "def5678"}])
         self.assertIn("review mode closing delta (abc1234..", next_step.decide(p))
         two = one + [{"body": "Verdict: CHANGES P1", "createdAt": "2026-01-01T04:00:00Z"}]
-        self.assertTrue(next_step.decide(pr(labels=[{"name": "risk:medium"}], comments=two)).startswith("NEEDS_YURI"))
+        self.assertTrue(next_step.decide(pr(labels=[{"name": "risk:medium"}], comments=two)).startswith("NEEDS_OWNER"))
 
     def test_ready_puts_every_mergeable_pr_on_one_card(self):
         h = {"head": {"sha": "abc123"}}

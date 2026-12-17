@@ -34,7 +34,7 @@ A behaviour change lands in a merged spec before any code. If a lane finds the s
 2. **Spec** (`skills/spec.md`), with a §3b test strategy → spec PR, full review on Opus; G2 only if one-way. `next_step.py` runs `scripts/door_check.py`.
 3. **Lanes.** `python scripts/open_lanes.py <spec file> --repo <owner>/<product>` prints lane issues from the spec's task table (`--create` opens them).
 4. **Dispatch.** One build thread per spec; at most 2 lanes at once, never on the same files. Start it (Opus) with: `Follow factory/agents/implementer.md. Your brief: python factory/scripts/brief.py lane <N> --repo <owner>/<product>`. When a spec merges, one QA thread (Sonnet): `Follow factory/agents/qa.md, mode acceptance. Brief: python factory/scripts/brief.py qa spec:<NNN> --repo ...`; it is not a lane.
-5. **Drive each PR** only with `python scripts/next_step.py <pr> --repo <owner>/<product> --wait`: it checks the form, waits for CI and prints one `ACTION`, `WAIT`, `NEEDS_YURI` or `DONE`. Do it.
+5. **Drive each PR** only with `python scripts/next_step.py <pr> --repo <owner>/<product> --wait`: it checks the form, waits for CI and prints one `ACTION`, `WAIT`, `NEEDS_OWNER` or `DONE`. Do it.
 6. **Review** when the script asks: the spec's reviewer thread (first time: start it) on the model it names: `Follow factory/agents/reviewer.md. Your brief: python factory/scripts/brief.py review <pr> --repo <owner>/<product>`. No build context. One pass; P1 and cheap P2 go back; the rest become `friction` issues; round 2 is the last.
 7. **Merge.** `risk:low`/`medium`: green CI and an approving review of the latest commit (squash). `risk:high` waits for G3: data model, deleting data, auth, secrets, money, external contracts, any one-way door.
 8. **After merge.** Main and `stand-smoke` green (`docs/process/stand-smoke.md`), close the issue, next lane. `REPORT.md` (cost: `scripts/lane_cost.py`) and `projects.yaml` change inside the lane or spec PR.
@@ -50,7 +50,7 @@ A behaviour change lands in a merged spec before any code. If a lane finds the s
 | Round 2 (the last) | closing delta: open P1s, what the fix broke | as the first round |
 | `risk:low` + `review:end-of-spec` (trial, ADR 0006) | none; last lane: whole spec | Opus |
 
-Every mode checks the risk label is honest (high-risk area = `CHANGES`). A `risk:low` PR whose last review had no P1 merges after its fixes on green CI. `next_step.py` prints mode and model and checks the PR form.
+`risk_tier.py` sets the lowest label from the paths; reviewers check the rest. A `risk:low` PR whose last review had no P1 merges after its fixes on green CI. `next_step.py` prints mode and model and checks the PR form.
 
 ## Budget rules
 - Split a spec into tasks by files: tasks touching the same files are one lane.
