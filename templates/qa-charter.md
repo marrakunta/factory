@@ -6,7 +6,7 @@
 ## Charters
 | # | Charter: Explore <area> with <resources> to discover <risks> | Time | Done |
 |---|---|---|---|
-| 1 | The G4 demo, step by step, exactly as Yuri will click it | 15 | |
+| 1 | The G4 demo, step by step, exactly as the owner will click it | 15 | |
 | 2 | | | |
 | 3 | | | |
 

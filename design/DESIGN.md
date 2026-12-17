@@ -1,6 +1,6 @@
 ---
 version: alpha
-name: Calm craft (Yuri's design direction v0)
+name: Calm craft (the owner's design direction v0)
 description: Shared visual direction for every factory product. Calm, precise, Apple-adjacent, content first; each product adds one accent and at most one display face.
 colors:
   light:
@@ -60,12 +60,12 @@ components:
 
 # Calm craft: design direction v0
 
-Owner: Yuri. Status: v0.1, 2026-12-16 (v0.1: landing "interface quilt", Yuri's yes). Source of the base look: unfold spec 004 (approved prototype https://claude.ai/artifact/6QanfeAsegMxaGTRxGaryo). Moodboard: see `design/README.md`. Trend radar behind each choice: `design/trends.md`.
+Status: v0.1, 2026-12-16 (v0.1: landing "interface quilt", the owner's yes). Source of the base look: unfold spec 004 (private artifact). Moodboard: see `design/README.md`. Trend radar behind each choice: `design/trends.md`.
 
 A product's own merged spec always wins over this file. This file is the default a spec starts from, and what a reviewer checks "looks like us" against.
 
 ## Overview
-Calm, precise, warm. The content is the hero; chrome recedes. It should feel like a well-made Apple app that a small studio built with care: quiet surfaces, one confident accent, generous space, motion that explains, never decorates. Not unique on purpose: current, tidy and beautiful, so Yuri's products read as one family.
+Calm, precise, warm. The content is the hero; chrome recedes. It should feel like a well-made Apple app that a small studio built with care: quiet surfaces, one confident accent, generous space, motion that explains, never decorates. Not unique on purpose: current, tidy and beautiful, so the owner's products read as one family.
 
 Principles (in priority order):
 1. **Content first, chrome recedes.** Navigation, toolbars and labels are quieter than the thing the user came for (Linear 2026: "don't compete for attention you haven't earned").
@@ -137,7 +137,7 @@ Core component looks (see front matter for numbers): primary pill button, quiet 
 ## Do's and Don'ts
 Do:
 - Start every UI spec from these tokens and say what differs.
-- Show light and dark side by side at 360 and 1440 px before asking Yuri.
+- Show light and dark side by side at 360 and 1440 px before asking the owner.
 - Use the accent sparingly: if everything is blue, nothing is.
 - Make one moment per product delightful (unfold: dive transition; SC Radio: live sync pulse; music-bio: timeline scroll).
 

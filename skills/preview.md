@@ -1,6 +1,6 @@
-# Preview: show Yuri the product at a gate
+# Preview: show the owner the product at a gate
 
-Load this only when you post a gate card. Yuri must see the thing, not read about it. Add to the digest one line **Посмотреть:** with a link and what to click. Never ask for a yes on a visual change without it.
+Load this only when you post a gate card. The owner must see the thing, not read about it. Add to the digest one line **Посмотреть:** with a link and what to click. Never ask for a yes on a visual change without it.
 
 | Gate | What to give | Line to write |
 |---|---|---|
@@ -8,10 +8,10 @@ Load this only when you post a gate card. Yuri must see the thing, not read abou
 | G3, risky PR | PR screenshots (Railway PR environments are off to save money) | link + "нажми X, увидишь изменение"; if nothing changes on screen, say "на экране ничего не меняется" |
 | G4, finished feature | Dev environment URL (Railway, auto-updated from `main`) | link + the demo script from `REPORT.md` |
 
-Threads can open the stands (`docs/process/access.md`). Before a G3 or G4 card, the thread that posts it opens the stand with Playwright, walks the demo script once and attaches a screenshot, so Yuri is never the first to see a broken stand. Also check the `stand-smoke` run for main is green (`docs/process/stand-smoke.md`): it is the only check of the live stand before Yuri opens it. If it is red or missing, fix that first or say so in the digest.
+Threads can open the stands (`docs/process/access.md`). Before a G3 or G4 card, the thread that posts it opens the stand with Playwright, walks the demo script once and attaches a screenshot, so the owner is never the first to see a broken stand. Also check the `stand-smoke` run for main is green (`docs/process/stand-smoke.md`): it is the only check of the live stand before the owner opens it. If it is red or missing, fix that first or say so in the digest.
 
 Rules:
-- Environments use the fake model. Real Claude only when Yuri sets the key in Railway settings; the key is never in code, prompts or chat.
+- Environments use the fake model. Real Claude only when the owner sets the key in Railway settings; the key is never in code, prompts or chat.
 - If the preview is not up (build failed, not connected yet), say so in the digest and fall back to screenshots in the PR. Do not ask for a yes without one of the two.
 - Prototype: one self-contained HTML file, fake data, only the screens the decision is about.
 - Railway setup lives in the product repo (`Dockerfile`, `railway.json`, `deploy/README.md`).

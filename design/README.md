@@ -1,18 +1,15 @@
-# design/: визуальная айдентити продуктов Юры
+# design/
 
-Одно направление для всех продуктов фабрики: **Calm craft** (спокойно, точно, тепло; контент главный, хром уходит на второй план).
+One visual direction for every product the factory builds: **Calm craft**. Calm, precise, warm; the content leads and the chrome recedes.
 
-| Файл | Что это |
+| File | What |
 |---|---|
-| `DESIGN.md` | Источник правды: токены и правила (формат DESIGN.md от Google Stitch, читают и люди, и агенты) |
-| `trends.md` | Радар трендов: adopt / trial / hold / avoid, у каждого пункта ссылка |
-| `references/log.md` | Твои референсы и что мы из них взяли |
-| `../skills/design.md` | Скилл: как треды используют всё это (прототип, UI-лейн, ревью, референсы, трекер трендов) |
+| `DESIGN.md` | Source of truth: tokens and rules, in the DESIGN.md format, read by people and agents alike |
+| `trends.md` | Trend radar: adopt / trial / hold / avoid, each line with a source |
+| `references/log.md` | The owner's references and what we took from them |
+| `../skills/design.md` | How threads use all of this: prototypes, UI lanes, reviews, references, trend watch |
 
-- Мудборд (кликабельный холст): https://claude.ai/artifact/9EWUTQMvbGpV88TFwSBbqg
-- Метод (как это строил бы топ-дизайнер и как он использовал бы Claude): https://claude.ai/artifact/QUT8FwLwf9QNVSVPT7e8D4
+## Adding a reference
+Drop a screenshot or link in the project chat with a word on what you like. Claude logs it in `references/log.md` and, if it changes a rule, asks yes/no. `DESIGN.md` changes only after a yes, through a PR.
 
-## Как добавлять референсы
-Кидай скрин или ссылку в чат проекта и одно слово, что нравится. Claude разберёт, запишет в `references/log.md` и, если это меняет правило, спросит «да/нет». `DESIGN.md` меняется только после твоего «да», через PR.
-
-Правило старшинства: принятая спека продукта > `DESIGN.md` > тренды.
+Precedence: a product's accepted spec > `DESIGN.md` > trends.
