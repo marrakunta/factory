@@ -57,7 +57,7 @@ Each gate is one yes/no card with a short digest and something to click: a proto
 | `skills/` | grill (idea → ADR), spec, review, preview (what to show at a gate), weed (weekly cleanup) |
 | `scripts/` | `next_step.py`, `brief.py` (a worker's brief), `open_lanes.py`, `door_check.py`, `lane_cost.py`, `bootstrap_product.sh`, `setup_labels.sh`, `check_fleet.py` |
 | `templates/` | Starting files for a product: `CLAUDE.md`, `PRODUCT.md`, `REPORT.md`, spec and ADR templates, PR and issue templates, QA tooling and workflows |
-| `marrakunta/design` | The shared visual identity every product starts from: a separate private repo since ADR 0011 |
+| `marrakunta/design` | The shared visual identity every product starts from (ADR 0011). Threads use it only as the `design-system` plugin and send gaps back with `/design-system:feedback` (ADR 0012) |
 | `projects.yaml` | The products the factory runs |
 | `tests/` | Tests for the scripts and QA tools (run in CI) |
 
