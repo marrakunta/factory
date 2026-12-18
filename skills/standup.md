@@ -5,7 +5,7 @@ description: Morning standup for the owner on weekdays: what is hanging, what wa
 
 # Standup: what hangs, and where the owner decides
 
-Run on Sonnet in a fresh thread, weekdays around 09:00 Berlin. Read-only towards products: never merge, never pass a gate, never write product code. ADR 0015.
+Run on Sonnet in a fresh thread, weekdays at 08:44 Berlin. Read-only towards products: never merge, never pass a gate, never write product code. ADR 0015.
 
 1. **Collect.**
    - Every unresolved thread of the project (`list_threads`, all pages) and every open PR (`list_prs`).
@@ -23,7 +23,7 @@ Run on Sonnet in a fresh thread, weekdays around 09:00 Berlin. Read-only towards
    - Everything else (go or stop on a question a thread asked in text, park or drop a stale thread, a due tail) gets a card here. After his answer, forward it to the thread with the card's id, or act yourself if the action is yours (a reminder, resolving).
    - A stale thread gets a card "close / park 7 days / continue"; "park" sets the thread's reminder.
 5. **Long tails are cards too**: every due or overdue dated item (re-enabling Actions, a disabled scheduled task, a reminder firing this week) and every stale thread gets its own card with options such as close / continue / postpone.
-6. **Format**: first one report of at most 5 short lines in the owner's language: done since yesterday, in progress, stuck (threads linked by title, "closed myself: N threads" on the done line). Then the cards, one per decision, nothing else; the report never repeats what a card asks. Nothing open: one line, no cards.
+6. **Format**: first one report of at most 5 short lines in the owner's language: done since yesterday, in progress, stuck (threads linked by title, "closed myself: N threads" on the done line). Then the cards, one per decision, at most 7 a day (the most blocking and the oldest first; the rest as one line in the report), nothing else; the report never repeats what a card asks. Nothing open: one line, no cards.
 7. Resolve this thread when every card here is answered or superseded.
 
 Never ask the owner to type an answer. Never repeat a card the owning thread already shows. No subagents.
