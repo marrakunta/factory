@@ -15,7 +15,8 @@ Read when a step is blocked, or before planning work that needs GitHub, Railway 
 - **PRs are opened under the owner's account**, so requesting his review fails (422); assign him instead.
 - **Network:** package registries, GitHub and the hosts in the environment allowlist. Each product's dev stand (`*.up.railway.app`) is listed there by exact host; a new stand host must be added in Project settings → Cloud environment → Allowed domains (exact host). Other sites are refused by the proxy.
 - **Connectors:** The owner's own (Railway, Gmail, Google Drive and Calendar, Notion, Linear). Railway tools are set to "always ask", so every Railway call waits for the owner's tap: use them only when the work needs it, never for a routine check (use the stand URL or the `stand-smoke` check instead).
-- **The owner's computer:** reachable only when he links it to a thread; not part of the normal flow.
+- **The owner's computer:** reachable only when he links it to a thread (folder access or a Remote Control session); rules in `docs/process/threads.md`. Device folder tools disappear after a Remote Control session stops; the filesystem tools of the linked device still work.
+- **Design feedback:** threads cannot open issues in the design repo; write the note to the project files and ask the orchestrator to pass it on.
 - **Threads cannot start threads.** Ask the coordinator (`message_coordinator`, at most 2000 characters: point to a file instead of pasting).
 
 ## GitHub Actions (product CI)

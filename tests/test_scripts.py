@@ -176,10 +176,10 @@ class NextStep(unittest.TestCase):
         out = next_step.decide(pr())
         self.assertIn("on sonnet, review mode light", out)
 
-    def test_full_review_on_opus_for_high(self):
+    def test_full_review_on_fable_for_high(self):
         body = FORM.replace("Risk: low", "Risk: high")
         out = next_step.decide(pr(labels=[{"name": "risk:high"}], body=body))
-        self.assertIn("on opus, review mode full", out)
+        self.assertIn("on fable, review mode full", out)
 
     def test_large_low_risk_gets_full_review(self):
         self.assertIn("review mode full", next_step.decide(pr(changedLines=900)))
@@ -225,9 +225,9 @@ class NextStep(unittest.TestCase):
         self.assertIn("optional", second)
         self.assertIn("next_step.py card", third)
 
-    def test_spec_pr_skips_form_check_and_uses_opus(self):
+    def test_spec_pr_skips_form_check_and_uses_fable(self):
         out = next_step.decide(pr(title="Spec 002: peek", body=""))
-        self.assertIn("on opus, review mode full", out)
+        self.assertIn("on fable, review mode full", out)
 
 
     def test_spec_pr_with_unmarked_door_goes_back_before_review(self):
