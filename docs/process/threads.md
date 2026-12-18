@@ -58,6 +58,6 @@ Fable has its own weekly quota: use it where a stronger second mind pays off, ne
 - A daily scheduled thread (`skills/sync.md`, weekdays 17:36 Berlin, Sonnet) compares the instructions and memory with the repo and opens one PR for any drift. The Monday weeding (`skills/weed.md`) stays.
 
 ## Morning standup (ADR 0014)
-- Weekdays around 09:00 Berlin a fresh Sonnet thread runs `skills/standup.md`: open threads by bucket, long tails, one yes/no card per owner decision.
+- Weekdays around 09:00 Berlin a fresh Sonnet thread runs `skills/standup.md`: a report of at most 5 lines (done, in progress, stuck), then one card per decision and per tail (close / continue / postpone).
 - Merge and gate cards stay in the owning thread; the standup links them. Threads that asked the owner something only in text get asked to post their card.
 - Finished threads are resolved without asking; a thread stale for 3+ days gets a card: close, park 7 days, or continue.

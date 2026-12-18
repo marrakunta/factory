@@ -22,8 +22,8 @@ Run on Sonnet in a fresh thread, weekdays around 09:00 Berlin. Read-only towards
    - Merges and gates stay with the owning thread (ADR 0013 D2): if its card is open, link it, do not duplicate; if it asked only in text, message it to post its card and link the thread.
    - Everything else (go or stop on a question a thread asked in text, park or drop a stale thread, a due tail) gets a card here. After his answer, forward it to the thread with the card's id, or act yourself if the action is yours (a reminder, resolving).
    - A stale thread gets a card "close / park 7 days / continue"; "park" sets the thread's reminder.
-5. **Long tails**: list due or overdue dated items with their date (re-enabling Actions, disabled scheduled tasks to turn back on, reminders firing this week). A due item that needs his yes gets a card; one that does not is done the same day by the thread that owns it.
-6. **Post one message** in the owner's language, under 150 words, threads linked by title: "Needs you (N)" (the cards), "Waits on others", "Working", "Tails", "Closed myself: N threads". Nothing open: one line, no cards.
+5. **Long tails are cards too**: every due or overdue dated item (re-enabling Actions, a disabled scheduled task, a reminder firing this week) and every stale thread gets its own card with options such as close / continue / postpone.
+6. **Format**: first one report of at most 5 short lines in the owner's language: done since yesterday, in progress, stuck (threads linked by title, "closed myself: N threads" on the done line). Then the cards, one per decision, nothing else; the report never repeats what a card asks. Nothing open: one line, no cards.
 7. Resolve this thread when every card here is answered or superseded.
 
 Never ask the owner to type an answer. Never repeat a card the owning thread already shows. No subagents.

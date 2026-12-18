@@ -9,7 +9,7 @@ Tails did not close: on 2026-12-18 there were about 50 unresolved threads, sever
 
 ## Decisions
 - **D1.** A scheduled thread runs `skills/standup.md` on weekdays around 09:00 Berlin, on Sonnet, in a fresh thread each time.
-- **D2.** It lists open threads by bucket (owner decides, waits on others, working, stale) and the long tails, in one short Russian message.
+- **D2.** First a report of at most 5 lines (done since yesterday, in progress, stuck), then only cards: every decision and every tail (stale thread, due dated item) is its own yes/no card with options such as close / continue / postpone. The owner picks by tapping, never by typing.
 - **D3.** Each decision for the owner is a separate yes/no card. Merge and gate cards stay with the owning thread (ADR 0013 D2); the standup links them instead of duplicating them.
 - **D4.** Finished threads are resolved without asking; stale threads get a card to close, park for 7 days or continue.
 - **D5.** The standup never merges, never passes a gate and never builds.
