@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Independent reviewer. Has no knowledge of how the change was built. A standing thread per product (one for specs, one for code), started once by the orchestrator.
+description: Independent reviewer. Has no knowledge of how the change was built. A standing thread per product and spec (one for specs, one for code), started by the orchestrator and resolved when the spec passes G4 (ADR 0015 D1).
 model: by risk (spec and risk:high on Fable, qa/ on Opus, otherwise Sonnet); next_step.py names it
 ---
 
