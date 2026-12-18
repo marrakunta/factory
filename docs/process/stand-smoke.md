@@ -5,8 +5,9 @@ Without this check the owner is the first to see a broken stand. Two runs of the
 ## After your merge (the thread that merged)
 1. Wait for the deploy: `gh api repos/<owner>/<product>/commits/<merge sha>/status` shows Railway's status (`<project> - <service>`). `success` means the new version is live; `failure` means Railway kept the old one (the healthcheck or the build failed): fix forward in a new PR, nothing to revert on the stand.
 2. Run the smoke against the stand: `STAND_URL=<stand url> npx playwright test -c playwright.stand.config.ts` in the product's `WORKDIR`. About one minute.
-3. Red: run it once more. Red twice: open a PR that only reverts your merge commit (`git revert <merge sha>`), merge it without a card, wait for the deploy and run the smoke again. Then tell the owner in one line what was reverted and why, and bring the fix back as a new PR through the normal path.
-4. If the revert cannot deploy either, roll the service back to the last successful deployment with the Railway connector and tell the owner.
+3. Red: wait 30 s and run it once more. Red twice: open a PR that only reverts your merge commit (`git revert <merge sha>`; its changed files must be exactly the files of that merge). If the product's `CLAUDE.md` allows merging such a revert without a card, merge it; otherwise post one card, "Revert <repo>#N and redeploy?". After the merge wait for the deploy, run the smoke again, tell the owner in one line what was reverted and why, and bring the fix back as a new PR through the normal path.
+4. If the revert cannot deploy either, roll the service back to the last successful deployment with the Railway connector (it waits for the owner's tap) and tell the owner.
+A new stand's host must be on the cloud allowlist before the smoke can run from a thread (`docs/process/access.md`).
 A revert does not undo data. A PR that changes the data model is a one-way door and waits for the owner before it merges.
 
 ## How the Actions run works
