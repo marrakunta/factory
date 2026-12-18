@@ -35,6 +35,7 @@ import door_check  # noqa: E402
 import risk_tier  # noqa: E402
 
 MAX_REVIEW_ROUNDS = 2  # round 2 is the last: delta plus the P1s still open (ADR 0008 D3, was 3 in ADR 0006 D2)
+TAKEOVER_LABEL = "fable"  # ADR 0016 D3: a lane that failed twice on Opus is finished by a Fable thread
 END_OF_SPEC_LABEL = "review:end-of-spec"  # ADR 0006 D5: experiment, one spec at a time
 LIGHT_REVIEW_MAX_LINES = 400  # risk:low PRs at or under this many changed lines get a light review
 WAIT_POLL_SECONDS = 30
@@ -364,7 +365,7 @@ def fixes_need_no_rereview(pr: dict) -> bool:
 
 def end_of_spec(pr: dict) -> bool:
     """ADR 0006 D5 experiment: the spec's risk:low lanes skip per-lane review; its last lane gets one
-    Opus review of the whole spec. Never for medium/high, spec or QA PRs."""
+    Fable review of the whole spec and the live stand (ADR 0014 D2). Never for medium/high, spec or QA PRs."""
     return (any(lb.get("name") == END_OF_SPEC_LABEL for lb in pr.get("labels", []))
             and risk_of(pr) == "low" and not is_spec_pr(pr) and not pr.get("touchesQa"))
 
@@ -376,7 +377,7 @@ def review_plan(pr: dict, earlier_verdicts: int) -> tuple[str, str]:
     # ADR 0013 D1: specs and risk:high on Fable; QA-owned files on Opus; everything else on Sonnet
     model = "fable" if is_spec_pr(pr) or risk == "high" else "opus" if qa else "sonnet"
     if end_of_spec(pr) and pr.get("lastLane") and not earlier_verdicts:
-        return "end-of-spec (every lane of the spec since the spec merged, plus the live stand)", "opus"
+        return "end-of-spec (every lane of the spec since the spec merged, plus the live stand)", "fable"
     if earlier_verdicts:  # round 2 is the last (ADR 0008 D3): open P1s and what the fix broke, nothing else
         sha = last_reviewed_sha(pr)
         rng = f" ({sha}..{pr.get('headSha', 'HEAD')[:12]})" if sha else " (since the last review)"
@@ -446,8 +447,13 @@ def decide(pr: dict) -> str:
     head_time = last_commit_time(pr)
     all_verdicts = verdicts(pr)
     rounds = sum(1 for _, v in all_verdicts if v == "CHANGES")
-    if rounds >= MAX_REVIEW_ROUNDS:
-        return (f"NEEDS_OWNER: PR #{n} failed review {rounds} times (round 2 is the last, ADR 0008 D3): a P1 is still open. "
+    taken_over = any(lb.get("name") == TAKEOVER_LABEL for lb in pr.get("labels", []))
+    lane = is_lane_pr(pr) and not is_spec_pr(pr) and not pr.get("touchesQa")  # specs are already on Fable, qa/ is QA's
+    if rounds == MAX_REVIEW_ROUNDS and lane and not taken_over:
+        return (f"ACTION: PR #{n} failed review {rounds} times on Opus: add the label `{TAKEOVER_LABEL}` and hand the PR to a Fable thread "
+                "(ADR 0016 D3). It takes over the branch, fixes the open P1 and gets one more closing delta; the Opus thread stops.")
+    if rounds > MAX_REVIEW_ROUNDS or (rounds == MAX_REVIEW_ROUNDS and not lane):  # a lane gets one extra round after its takeover
+        return (f"NEEDS_OWNER: PR #{n} failed review {rounds} times (round 2 is the last, ADR 0008 D3; a lane gets one more after a Fable takeover, ADR 0016 D3): a P1 is still open. "
                 "Summarise the disagreement in REPORT.md and put it in the next batch card as a question.")
 
     current = [v for ts, v in all_verdicts if ts > head_time]
@@ -466,8 +472,8 @@ def decide(pr: dict) -> str:
                 return (f"ACTION: send to the thread that opened PR #{n}: complete the PR form before review: "
                         + "; ".join(gaps) + ".")
         mode, model = review_plan(pr, len(all_verdicts))
-        kind = "spec" if is_spec_pr(pr) else "code"  # ADR 0013 D3: one standing reviewer thread per product and kind
-        return (f"ACTION: send PR #{n} to the product's {kind}-reviewer thread (start it only if there is none), "
+        kind = "spec" if is_spec_pr(pr) else "code"  # ADR 0013 D3, ADR 0017 D1: one standing reviewer thread per product, kind and spec
+        return (f"ACTION: send PR #{n} to the product's {kind}-reviewer thread for this spec (start one if there is none or it was quiet for 24 h), "
                 f"on {model}, review mode {mode}. The verdict goes back to the PR's owning thread. "
                 f"Brief: Follow factory/agents/reviewer.md. Your brief: "
                 f"python factory/scripts/brief.py review {n} --repo {pr['repo']}")

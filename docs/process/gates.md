@@ -35,7 +35,7 @@ There are no status-only PRs: nobody can merge them without the owner, and neith
 2. After the owner's yes on the lane thread's own G4 card, that thread records "Done / Accepted by the owner" (spec status, `REPORT.md`, `projects.yaml`) in one follow-up PR and merges it on green CI. The owner's yes is its approval: it gets no review and is the only allowed status-only PR.
 
 ## Gate digest
-A digest, not a document. In Russian, short, at most about 8 lines:
+A digest, not a document. In Russian, short, one line per item that applies to the gate (a G4 has about 8, a G2 about 6):
 1. **Что решаем** - one sentence.
 2. **Что ты увидишь как пользователь** - what changes on screen or in behaviour; for G1 and G3, what it makes possible or risky.
 3. **Рекомендация** - the option recommended and why, in one line. Alternatives only if they are real, each marked; the recommended one carries `(recommended)`.
@@ -45,5 +45,11 @@ A digest, not a document. In Russian, short, at most about 8 lines:
 7. **Качество** (G4) - one line: сценарии с независимыми тестами N/M, мутационный счёт X%, баги QA до приёмки (P1/P2/P3), открытые баги. From `docs/process/qa.md`; no G4 card while a P1/P2 bug is open or a scenario has no live QA test.
 8. **Посмотреть** - a link to click and what to press, when the gate touches something visible. How to get it for each gate: `skills/preview.md`.
 9. **Дизайн** (G1/G2 with a visual part, G4) - one line: `/design-system:review` ran, findings fixed or listed (ADR 0012). No such card without it.
+10. **Красная команда** (G2) - one line: what the Fable red-team pass found and what changed in the spec (ADR 0016). No G2 card without it.
+
+## A G4 "no", numbers and manual checks (ADR 0014 D5, D6)
+- The G4 card has three options: accept, "there is a bug", "I don't like the look". After either "no" the thread asks once what is wrong, sets a reminder for the next day and keeps the card's PRs open. No new spec starts on top of an unaccepted one unless the owner asks for it; a tweak he asks for instead goes the small path (`docs/process/small-path.md`).
+- A number in a digest (speed, frame rate, drift, size) names the command or tool that measured it. Without one it is written as an estimate, in the hypothesis line.
+- A check only the owner can do (real sound, his phone, his covers) is at most three steps: one link, what to press, what he should see or hear. The card's options are the answers; he never has to describe a pass.
 
 No code, file names or jargon in lines 1-4. One question per card; several gates that are ready together may share a card only if each still gets its own line 1-3.

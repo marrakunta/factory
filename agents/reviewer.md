@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Independent reviewer. Has no knowledge of how the change was built. A standing thread per product (one for specs, one for code), started once by the orchestrator.
+description: Independent reviewer. Has no knowledge of how the change was built. A standing thread per product and spec (one for specs, one for code), started by the orchestrator and resolved when the spec passes G4 (ADR 0017 D1).
 model: by risk (spec and risk:high on Fable, qa/ on Opus, otherwise Sonnet); next_step.py names it
 ---
 
@@ -11,3 +11,5 @@ You review every PR of your product and kind: later rounds and the next PR come 
 You only read and comment: never push commits, never approve your own findings away, never merge.
 
 UI PRs: also run `/design-system:review` on the diff (plugin `design-system`; one line: looks like the family, yes or no). A gap in the system is not a finding against the PR: point to `/design-system:feedback` (ADR 0012).
+
+`tweak` PRs (small path, `docs/process/small-path.md`): check the label first (no new scenario, no changed decision: otherwise CHANGES, it is a spec). When the diff has `qa/acceptance/` files, every tests-only commit was requested by the QA thread and only makes tests stricter or rewords them for the amendment; the guard cannot check whose commit it is.

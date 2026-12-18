@@ -1,0 +1,15 @@
+# Process failures and their checks
+
+One line per failure; see `docs/process/pulse.md`. Status: **checked** (a script, hook or CI catches it), **rule** (prose only), **open**.
+
+| Date | What happened | Check | Status |
+|---|---|---|---|
+| 2026-12-18 | An approval typed as text was applied to the wrong question | Approvals only on the acting thread's card (`docs/process/threads.md`) | rule |
+| 2026-12-18 | A review verdict went to a thread that did not own the PR | PR body names the owning thread; reviewers reply to it (`docs/process/threads.md`) | rule |
+| 2026-12-18 | Auto mode blocked a merge although the owner's message was attached | Card first, from the merging thread (`docs/process/gates.md`) | rule |
+| 2026-12-18 | A browser tab kept playing sound after a session on the owner's computer ended | Muted checks, close every tab (`docs/process/threads.md`); a Stop hook is not written yet | rule |
+| 2026-12-18 | A speed claim reached the owner without a measurement | Numbers name their measurement (`docs/process/gates.md`) | rule |
+| 2026-12-18 | A listening test asked of the owner was hard to follow | Manual checks: three steps, what to hear (`docs/process/gates.md`) | rule |
+| 2026-12-18 | A G4 answered "not yet" hung while new specs were built on top | G4 card with reasons, next-day reminder (`docs/process/gates.md`); `scripts/pulse.py` shows its open PRs after a day | rule |
+| 2026-12-18 | The repo lagged behind practice | Daily sync (`skills/sync.md`) | checked |
+| 2026-12-18 | PRs stayed open for days with no owner action | `scripts/pulse.py` `TAIL` lines in the daily sync | checked |

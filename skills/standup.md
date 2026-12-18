@@ -9,6 +9,7 @@ Run on Sonnet in a fresh thread, weekdays at 08:44 Berlin. Read-only towards pro
 
 1. **Collect.**
    - Every unresolved thread of the project (`list_threads`, all pages) and every open PR (`list_prs`).
+   - `python scripts/pulse.py` for the `TAIL` lines (old PRs, friction issues); each tail ends as act / remind / close (`docs/process/pulse.md`).
    - For each thread not in state `done`: its last 3 messages, enough to say what it waits on.
    - Scheduled tasks and reminders (`list_triggers`, include one-shots), the top of each product's `REPORT.md` ("Needs you"), and dated tails in the project memory (for example "re-enable on Jan 1").
 2. **Sort each open thread into one bucket.**

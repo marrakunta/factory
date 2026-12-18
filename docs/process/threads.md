@@ -6,9 +6,11 @@ Read when starting or briefing a thread, before asking the owner anything, and b
 | Work | Model |
 |---|---|
 | Implementer lanes, process PRs | Opus (`claude-opus-5-5`) |
-| Spec reviews, `risk:high` reviews | Fable (`claude-fable-5-2`) |
+| Writing specs; spec reviews and the red-team pass; `risk:high` reviews | Fable (`claude-fable-5-2`) |
+| A lane that failed review or CI twice on Opus (takeover, label `fable`) | Fable |
 | Research, red team, ML and architecture design, debugging where Opus is stuck | Fable |
-| Reviews of `qa/` PRs, end-of-spec review | Opus |
+| Reviews of `qa/` PRs | Opus |
+| End-of-spec evaluator (trial, ADR 0014 D2) | Fable |
 | `risk:low`/`medium` reviews, process PR reviews, QA threads, scheduled checks | Sonnet (`claude-sonnet-5-5`) |
 
 Review mode and model per PR (`next_step.py` prints both):
@@ -20,14 +22,27 @@ Review mode and model per PR (`next_step.py` prints both):
 | `risk:low`, under 400 changed lines | light: diff and cited decisions only | Sonnet |
 | Touches `qa/` or `qa*` workflows | full | Opus |
 | Round 2 (the last) | closing delta: open P1s, what the fix broke | as the first round |
-| `risk:low` + `review:end-of-spec` (trial, ADR 0006) | none; last lane: whole spec | Opus |
+| `risk:low` + `review:end-of-spec` (trial, ADR 0014 D2) | none; last lane: whole spec and the live stand | Fable |
+| `tweak` (small path, `docs/process/small-path.md`) | light, one round; full when it carries `qa/` commits | Sonnet; Opus with `qa/` commits |
 
-Fable has its own weekly quota: use it where a stronger second mind pays off, never for implementation.
+Fable has its own weekly quota: use it where a stronger mind pays off. Implementation stays on Opus, except the takeover below.
+
+## Fable on specs and stuck lanes (ADR 0016)
+- **Specs are written on Fable.** The spec thread runs on Fable and follows `skills/spec.md`. The lanes it describes are built on Opus.
+- **Red team before G2.** The product's spec-reviewer thread (Fable, never the thread that wrote the spec) does the spec review and, in the same round, a red-team pass: how this spec fails for the user, what it forgot, which decision is a hidden one-way door, what is cheaper to cut. Findings are P1-P3 like any review. A G2 card is posted only after that pass, and its digest carries one line with what the red team found and what was changed.
+- **Takeover.** When a lane PR gets its second `CHANGES`, or its CI fails twice on fixes by the Opus thread, the lane goes to a Fable thread: label `fable` on the PR, the Opus thread stops, the Fable thread owns the PR from then on (fix, one more closing delta, merge card). `next_step.py` prints the handover for the review case; the CI case is counted by the owning thread. If the Fable thread also fails, the lane stops for the owner.
 
 ## One owning thread per PR (D3)
 - The thread that opens a PR owns it to the end: fixes, the merge card, the merge, the follow-up. Its PR body names it on the "Requested by" line (the project-thread link).
 - Reviews and QA results go back to the owning thread (`message_thread`), never only to the chat.
-- Each product keeps one standing **spec-reviewer**, one **code-reviewer** and one **QA** thread. Every new review or QA round goes to it by message; a new one starts only when none exists or the model differs.
+- Each product keeps one standing **spec-reviewer**, one **code-reviewer** and one **QA** thread per spec. Every new review or QA round of that spec goes to it by message; a new one starts when none exists, the model differs, the spec passed G4, or the thread was quiet for 24 h ("Token budget" below).
+
+## Token budget (ADR 0017)
+- **Short-lived standing threads.** A reviewer or QA thread serves one spec (for `factory`: one day of process PRs) and is resolved when the spec passes G4. A standing thread quiet for 24 h is resolved too, and the next round starts a new one from its brief. Why: after a pause the prompt cache is cold and the next message pays for the whole history again; a new thread pays only for its brief.
+- **Effort by work.** If `set_effort_level` is available: `medium` for light, delta and closing reviews, `tweak` reviews and scheduled checks. The default level for everything else. `xhigh` and `max` only when the owner asks.
+- **Scheduled tasks.** Each run starts a new thread, switches itself to Sonnet first (`switch_model`), reads `fleet.md` only when its skill names it (the rule sync does), keeps its state in a project memory file, and resolves itself. No scheduled task wakes one long-lived session.
+- **Research threads.** Standard web search first; extended search only when the standard result is thin or stale. The first report comes after at most 15 searches and page reads and says how many were used; more only for a named open question. No subagents or deep research unless the owner asks.
+- **No third-party token savers.** Output compressors and "terse answer" skills (RTK, Caveman, Context Mode and the like) are not installed: independent measurements show no reliable saving on Claude Code and often a higher bill (sources in ADR 0017).
 
 ## Approvals (D2)
 - The owner approves only on a yes/no decision card, posted by the thread that will act, whose question names the full action ("Merge sc-radio#55 and deploy?"). One card per decision.
@@ -56,6 +71,7 @@ Fable has its own weekly quota: use it where a stronger second mind pays off, ne
 ## Keep the factory repo current (D8)
 - Any process rule change, from the project instructions, an owner's decision or a lesson saved to project memory, gets a factory PR the same day: `fleet.md`, the `docs/process/` file for its step, and an ADR when it decides something.
 - A daily scheduled thread (`skills/sync.md`, weekdays 17:36 Berlin, Sonnet) compares the instructions and memory with the repo and opens one PR for any drift. The Monday weeding (`skills/weed.md`) stays.
+- Tails, weekly numbers, the failure list and the memory size limit: `docs/process/pulse.md` (ADR 0014).
 
 ## Morning standup (ADR 0015)
 - Weekdays at 08:44 Berlin a fresh Sonnet thread runs `skills/standup.md`: a report of at most 5 lines (done, in progress, stuck), then one card per decision and per tail (close / continue / postpone).

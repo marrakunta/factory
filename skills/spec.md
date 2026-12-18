@@ -5,7 +5,7 @@ description: Turn accepted ADRs into a buildable spec with numbered decisions, b
 
 # Spec: the plan is the spec
 
-There is no separate plan document. The spec says what to build, why, how we will know it works, and in which tasks.
+Run on Fable (ADR 0016); the lanes are built on Opus. There is no separate plan document. The spec says what to build, why, how we will know it works, and in which tasks.
 
 1. Read the ADRs it implements, related specs and `docs/primitives.yaml`.
 2. Copy `specs/0000-template.md` to `specs/NNN-name.md` and fill every section.

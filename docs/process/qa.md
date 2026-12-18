@@ -6,7 +6,7 @@ Read when writing a spec's test strategy, dispatching a QA thread, or preparing 
 | Layer | Who | When | What it proves |
 |---|---|---|---|
 | 1. Test strategy | spec author, reviewed with the spec | spec PR | risks, levels, tools, test data and environments are chosen before code |
-| 2. Acceptance tests | the product's standing QA thread (Sonnet, ADR 0013 D3), never the implementer | right after the spec merges, before or alongside the lanes | every acceptance scenario holds, black-box |
+| 2. Acceptance tests | the product's standing QA thread for this spec (Sonnet, ADR 0013 D3, ADR 0017 D1), never the implementer | right after the spec merges, before or alongside the lanes | every acceptance scenario holds, black-box |
 | 3. Test-quality checks | CI (`qa` workflow) | every PR | the implementer's own tests can fail: mutation score, no tautologies, full traceability |
 | 4. Exploratory session | the product's QA thread (Sonnet), which never built the code | after the last lane deploys, before G4 | what nobody scripted: charters on the live stand, screenshots, bug list |
 
