@@ -448,11 +448,12 @@ def decide(pr: dict) -> str:
     all_verdicts = verdicts(pr)
     rounds = sum(1 for _, v in all_verdicts if v == "CHANGES")
     taken_over = any(lb.get("name") == TAKEOVER_LABEL for lb in pr.get("labels", []))
-    if rounds == MAX_REVIEW_ROUNDS and not taken_over:
+    lane = is_lane_pr(pr) and not is_spec_pr(pr) and not pr.get("touchesQa")  # specs are already on Fable, qa/ is QA's
+    if rounds == MAX_REVIEW_ROUNDS and lane and not taken_over:
         return (f"ACTION: PR #{n} failed review {rounds} times on Opus: add the label `{TAKEOVER_LABEL}` and hand the PR to a Fable thread "
                 "(ADR 0016 D3). It takes over the branch, fixes the open P1 and gets one more closing delta; the Opus thread stops.")
-    if rounds > MAX_REVIEW_ROUNDS:  # only reachable after the takeover's extra round
-        return (f"NEEDS_OWNER: PR #{n} failed review {rounds} times, the last after a Fable takeover (ADR 0008 D3, ADR 0016 D3): a P1 is still open. "
+    if rounds > MAX_REVIEW_ROUNDS or (rounds == MAX_REVIEW_ROUNDS and not lane):  # a lane gets one extra round after its takeover
+        return (f"NEEDS_OWNER: PR #{n} failed review {rounds} times (round 2 is the last, ADR 0008 D3; a lane gets one more after a Fable takeover, ADR 0016 D3): a P1 is still open. "
                 "Summarise the disagreement in REPORT.md and put it in the next batch card as a question.")
 
     current = [v for ts, v in all_verdicts if ts > head_time]

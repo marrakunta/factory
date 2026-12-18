@@ -97,6 +97,9 @@ class NextStep(unittest.TestCase):
         fable = [{"name": "risk:medium"}, {"name": next_step.TAKEOVER_LABEL}]
         late = [{"committedDate": "2026-01-01T05:00:00Z", "sha": "aaa1111"}]
         self.assertIn("closing delta", next_step.decide(pr(labels=fable, comments=two, body=medium, commits=late)))
+        spec = next_step.decide(pr(title="Spec 002: peek", body="", comments=two))
+        self.assertTrue(spec.startswith("NEEDS_OWNER"))  # only lanes are handed over
+        self.assertTrue(next_step.decide(pr(labels=[{"name": "risk:medium"}], comments=two, body=medium, touchesQa=True)).startswith("NEEDS_OWNER"))
         three = two + [{"body": "Verdict: CHANGES P1", "createdAt": "2026-01-01T06:00:00Z"}]
         self.assertTrue(next_step.decide(pr(labels=fable, comments=three, body=medium, commits=late)).startswith("NEEDS_OWNER"))
 

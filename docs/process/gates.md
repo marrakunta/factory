@@ -35,7 +35,7 @@ There are no status-only PRs: nobody can merge them without the owner, and neith
 2. After the owner's yes on the lane thread's own G4 card, that thread records "Done / Accepted by the owner" (spec status, `REPORT.md`, `projects.yaml`) in one follow-up PR and merges it on green CI. The owner's yes is its approval: it gets no review and is the only allowed status-only PR.
 
 ## Gate digest
-A digest, not a document. In Russian, short, at most about 8 lines:
+A digest, not a document. In Russian, short, one line per item that applies to the gate (a G4 has about 8, a G2 about 6):
 1. **Что решаем** - one sentence.
 2. **Что ты увидишь как пользователь** - what changes on screen or in behaviour; for G1 and G3, what it makes possible or risky.
 3. **Рекомендация** - the option recommended and why, in one line. Alternatives only if they are real, each marked; the recommended one carries `(recommended)`.
