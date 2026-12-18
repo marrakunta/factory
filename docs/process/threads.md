@@ -25,7 +25,7 @@ Review mode and model per PR (`next_step.py` prints both):
 | `risk:low` + `review:end-of-spec` (trial, ADR 0014 D2) | none; last lane: whole spec and the live stand | Fable |
 | `tweak` (small path, `docs/process/small-path.md`) | light, one round; full when it carries `qa/` commits | Sonnet; Opus with `qa/` commits |
 
-Fable has its own weekly quota: use it where a stronger mind pays off. Implementation stays on Opus, except the takeover below.
+Fable draws from the same weekly all-models limit as Opus and Sonnet and uses it up faster; its own bar is only a cap, so unused Fable quota is not free. Use it where a stronger mind pays off (plan limits, checked 2026-12-18). Implementation stays on Opus, except the takeover below.
 
 ## Fable on specs and stuck lanes (ADR 0016)
 - **Specs are written on Fable.** The spec thread runs on Fable and follows `skills/spec.md`. The lanes it describes are built on Opus.
