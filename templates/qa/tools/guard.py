@@ -6,7 +6,9 @@ cannot weaken the guard that judges it. Labels are claims by the PR author, not 
 only choose which narrow set of files a PR may touch, and the reviewer checks the file list.
 
 Zones:
-  tests    qa/acceptance/**/*.ts     written only by QA PRs (label `qa`)
+  tests    qa/acceptance/**/*.ts     written only by QA PRs (label `qa`), or by the QA thread inside a
+                                     small-path PR (label `tweak`, factory ADR 0014 D1): there every commit
+                                     that touches a test touches nothing outside qa/acceptance/
   pending  qa/pending.txt            QA PRs add or remove lines; any other PR may delete lines (or add
                                      comments), and may park a scenario only when its own spec diff
                                      removes, retires or rewords THAT scenario, as
@@ -79,6 +81,8 @@ def problems(files: list[str], labels: set[str], pending_only_deleted: bool) -> 
         if "qa" in labels:  # the QA thread: tests and pending only
             if z in ("product", "tools"):
                 out.append(f"QA PR changes {f}: QA PRs change only qa/acceptance/, qa/pending.txt and qa/known-bugs.txt")
+        elif z == "tests" and "tweak" in labels:
+            continue  # the small path: QA commits ride in the lane's PR; mixed_commits() checks they stay separate
         elif z == "tests":
             out.append(f"{f} is a QA test: only a QA PR (label qa) may change it; ask the orchestrator")
         elif z == "pending" and not pending_only_deleted:
@@ -87,6 +91,24 @@ def problems(files: list[str], labels: set[str], pending_only_deleted: bool) -> 
             out.append(f"{f} is a QA tool: only a qa-tooling PR (full Opus review) may change it")
     if {"qa", "qa-tooling"} <= labels:
         out.append("a PR cannot be both qa and qa-tooling")
+    return out
+
+
+def mixed_commits(commits: list[tuple[str, list[str]]]) -> list[str]:
+    """Small path (label `tweak`): QA's tests and the lane's code share a PR but never a commit."""
+    out = []
+    for sha, files in commits:
+        zones = {zone(f) == "tests" for f in files}
+        if zones == {True, False}:
+            out.append(f"commit {sha[:9]} changes QA tests together with other files: in a tweak PR "
+                       "the QA thread commits tests on their own")
+    return out
+
+
+def commits(base: str) -> list[tuple[str, list[str]]]:
+    out = []
+    for sha in git("rev-list", "--no-merges", f"{base}..HEAD").split():
+        out.append((sha, [f for f in git("show", "--name-only", "--format=", sha).splitlines() if f]))
     return out
 
 
@@ -201,7 +223,10 @@ def main() -> None:
     added_known = [ln for _, ln in added_lines(a.base, KNOWN)] if KNOWN in files else []
     bugs = [] if "qa" in labels else known_bug_additions(added_known)
     all_added = added_lines(a.base)
-    found = problems(files, labels, True) + parked + bugs + fail_mark_problems(all_added) + flip_problems(files, Path(".")) + import_problems(Path(".")) + disable_problems(all_added)
+    separate = mixed_commits(commits(a.base)) if "tweak" in labels else []
+    if {"qa", "tweak"} <= labels:
+        separate.append("a PR cannot be both qa and tweak")
+    found = problems(files, labels, True) + separate + parked + bugs + fail_mark_problems(all_added) + flip_problems(files, Path(".")) + import_problems(Path(".")) + disable_problems(all_added)
     for p in found:
         print(f"ERROR {p}")
     print(f"guard: {len(files)} changed files, labels {sorted(labels) or '-'}, {len(found)} problems")

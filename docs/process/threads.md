@@ -8,7 +8,8 @@ Read when starting or briefing a thread, before asking the owner anything, and b
 | Implementer lanes, process PRs | Opus (`claude-opus-5-5`) |
 | Spec reviews, `risk:high` reviews | Fable (`claude-fable-5-2`) |
 | Research, red team, ML and architecture design, debugging where Opus is stuck | Fable |
-| Reviews of `qa/` PRs, end-of-spec review | Opus |
+| Reviews of `qa/` PRs | Opus |
+| End-of-spec evaluator (trial, ADR 0014 D2) | Fable |
 | `risk:low`/`medium` reviews, process PR reviews, QA threads, scheduled checks | Sonnet (`claude-sonnet-5-5`) |
 
 Review mode and model per PR (`next_step.py` prints both):
@@ -20,7 +21,8 @@ Review mode and model per PR (`next_step.py` prints both):
 | `risk:low`, under 400 changed lines | light: diff and cited decisions only | Sonnet |
 | Touches `qa/` or `qa*` workflows | full | Opus |
 | Round 2 (the last) | closing delta: open P1s, what the fix broke | as the first round |
-| `risk:low` + `review:end-of-spec` (trial, ADR 0006) | none; last lane: whole spec | Opus |
+| `risk:low` + `review:end-of-spec` (trial, ADR 0014 D2) | none; last lane: whole spec and the live stand | Fable |
+| `tweak` (small path, `docs/process/small-path.md`) | light, one round | Sonnet |
 
 Fable has its own weekly quota: use it where a stronger second mind pays off, never for implementation.
 
@@ -56,3 +58,4 @@ Fable has its own weekly quota: use it where a stronger second mind pays off, ne
 ## Keep the factory repo current (D8)
 - Any process rule change, from the project instructions, an owner's decision or a lesson saved to project memory, gets a factory PR the same day: `fleet.md`, the `docs/process/` file for its step, and an ADR when it decides something.
 - A daily scheduled thread (`skills/sync.md`, weekdays 17:36 Berlin, Sonnet) compares the instructions and memory with the repo and opens one PR for any drift. The Monday weeding (`skills/weed.md`) stays.
+- Tails, weekly numbers, the failure list and the memory size limit: `docs/process/pulse.md` (ADR 0014).

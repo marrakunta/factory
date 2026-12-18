@@ -46,4 +46,9 @@ A digest, not a document. In Russian, short, at most about 8 lines:
 8. **Посмотреть** - a link to click and what to press, when the gate touches something visible. How to get it for each gate: `skills/preview.md`.
 9. **Дизайн** (G1/G2 with a visual part, G4) - one line: `/design-system:review` ran, findings fixed or listed (ADR 0012). No such card without it.
 
+## A G4 "no", numbers and manual checks (ADR 0014 D5, D6)
+- The G4 card has three options: accept, "there is a bug", "I don't like the look". After either "no" the thread asks once what is wrong, sets a reminder for the next day and keeps the card's PRs open. No new spec starts on top of an unaccepted one unless the owner asks for it; a tweak he asks for instead goes the small path (`docs/process/small-path.md`).
+- A number in a digest (speed, frame rate, drift, size) names the command or tool that measured it. Without one it is written as an estimate, in the hypothesis line.
+- A check only the owner can do (real sound, his phone, his covers) is at most three steps: one link, what to press, what he should see or hear. The card's options are the answers; he never has to describe a pass.
+
 No code, file names or jargon in lines 1-4. One question per card; several gates that are ready together may share a card only if each still gets its own line 1-3.

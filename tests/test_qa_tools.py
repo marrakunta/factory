@@ -83,6 +83,15 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(len(guard.problems([".github/workflows/qa.yml"], {"risk:low"}, True)), 1)
         self.assertEqual(len(guard.problems(["qa/mutation.json"], set(), True)), 1)
 
+    def test_small_path_lets_qa_tests_ride_in_the_lane_pr_in_their_own_commits(self):
+        files = ["web/a.ts", "qa/acceptance/a.qa.ts"]
+        self.assertEqual(guard.problems(files, {"tweak"}, True), [])
+        self.assertEqual(len(guard.problems(["qa/tools/trace.py"], {"tweak"}, True)), 1)  # tools stay qa-tooling
+        ok = [("a" * 40, ["web/a.ts", "specs/006-x.md"]), ("b" * 40, ["qa/acceptance/a.qa.ts"])]
+        self.assertEqual(guard.mixed_commits(ok), [])
+        mixed = [("c" * 40, ["web/a.ts", "qa/acceptance/a.qa.ts"])]
+        self.assertEqual(len(guard.mixed_commits(mixed)), 1)
+
     def test_lane_may_park_only_a_scenario_its_spec_diff_changes(self):
         f = guard.pending_additions
         changed = {"S002-A12"}
