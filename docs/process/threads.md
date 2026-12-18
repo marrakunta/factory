@@ -55,4 +55,4 @@ Fable has its own weekly quota: use it where a stronger second mind pays off, ne
 
 ## Keep the factory repo current (D8)
 - Any process rule change, from the project instructions, an owner's decision or a lesson saved to project memory, gets a factory PR the same day: `fleet.md`, the `docs/process/` file for its step, and an ADR when it decides something.
-- A daily scheduled thread (`skills/sync.md`, weekdays 18:00 Berlin, Sonnet) compares the instructions and memory with the repo and opens one PR for any drift. The Monday weeding (`skills/weed.md`) stays.
+- A daily scheduled thread (`skills/sync.md`, weekdays 17:36 Berlin, Sonnet) compares the instructions and memory with the repo and opens one PR for any drift. The Monday weeding (`skills/weed.md`) stays.

@@ -51,7 +51,7 @@ Mode and model per PR: the table in `docs/process/threads.md`. `risk_tier.py` se
 - Threads per spec: build, review, QA, explore; no subagents. CI runs nothing twice (`docs/process/ci-time.md`).
 
 ## Keeping the repo current
-A process rule change (instructions, an owner's decision, a memory lesson) gets a factory PR the same day. `skills/sync.md` checks for drift on weekdays at 18:00 Berlin; `skills/weed.md` weeds every Monday. At most 3 friction issues per lane; the weeding turns them into PRs. Process changes are reviewed like `risk:low`; not a gate. A scheduled session never passes a gate.
+A process rule change (instructions, an owner's decision, a memory lesson) gets a factory PR the same day. `skills/sync.md` checks for drift on weekdays at 17:36 Berlin; `skills/weed.md` weeds every Monday. At most 3 friction issues per lane; the weeding turns them into PRs. Process changes are reviewed like `risk:low`; not a gate. A scheduled session never passes a gate.
 
 ## Stop conditions
 - A lane fails review twice or CI 4 times: stop it and explain under "Needs you".
