@@ -14,7 +14,7 @@ Otherwise it is a spec (`skills/spec.md`). When unsure, it is a spec. A lab stud
 1. One PR labelled `tweak` and `risk:low`, owned by the build thread.
 2. The spec it changes gets a dated amendment in the same PR: the changed lines under `## Amendments`, each citing the decision or scenario it rewords. Nothing is deleted; the old wording is marked `superseded by amendment <date>`.
 3. The build thread tells the product's QA thread (by message) which scenarios changed. QA pushes its tests to the same branch, in commits that touch only `qa/acceptance/`. The build thread never edits those files.
-4. Review, one round, by the product's code-reviewer thread: the diff, the amendment, and that the label is honest. Light on Sonnet only when no `qa/` file is in the diff; with QA commits `next_step.py` routes it to a full review on Opus, and the reviewer checks that every tests-only commit was requested by the QA thread and only makes tests stricter or rewords them for the amendment.
+4. Review, one round, by the product's code-reviewer thread (after G4 the spec's own thread is resolved, so this is usually a new one, ADR 0017 D1): the diff, the amendment, and that the label is honest. Light on Sonnet only when no `qa/` file is in the diff; with QA commits `next_step.py` routes it to a full review on Opus, and the reviewer checks that every tests-only commit was requested by the QA thread and only makes tests stricter or rewords them for the amendment.
 5. `PRODUCT.md` in the same PR when the owner would notice the change.
 6. The owner sees it on the stand. Several tweaks asked together are one PR and one look.
 
