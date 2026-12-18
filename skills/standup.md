@@ -5,7 +5,7 @@ description: Morning standup for the owner on weekdays: what is hanging, what wa
 
 # Standup: what hangs, and where the owner decides
 
-Run on Sonnet in a fresh thread, weekdays around 09:00 Berlin. Read-only towards products: never merge, never pass a gate, never write product code. ADR 0014.
+Run on Sonnet in a fresh thread, weekdays around 09:00 Berlin. Read-only towards products: never merge, never pass a gate, never write product code. ADR 0015.
 
 1. **Collect.**
    - Every unresolved thread of the project (`list_threads`, all pages) and every open PR (`list_prs`).

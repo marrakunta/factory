@@ -1,4 +1,4 @@
-# ADR 0014: Morning standup for tails and decisions
+# ADR 0015: Morning standup for tails and decisions
 
 - Status: Accepted
 - Date: 2026-12-18
