@@ -22,7 +22,7 @@ Review mode and model per PR (`next_step.py` prints both):
 | Touches `qa/` or `qa*` workflows | full | Opus |
 | Round 2 (the last) | closing delta: open P1s, what the fix broke | as the first round |
 | `risk:low` + `review:end-of-spec` (trial, ADR 0014 D2) | none; last lane: whole spec and the live stand | Fable |
-| `tweak` (small path, `docs/process/small-path.md`) | light, one round | Sonnet |
+| `tweak` (small path, `docs/process/small-path.md`) | light, one round; full when it carries `qa/` commits | Sonnet; Opus with `qa/` commits |
 
 Fable has its own weekly quota: use it where a stronger second mind pays off, never for implementation.
 

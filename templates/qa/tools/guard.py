@@ -8,7 +8,8 @@ only choose which narrow set of files a PR may touch, and the reviewer checks th
 Zones:
   tests    qa/acceptance/**/*.ts     written only by QA PRs (label `qa`), or by the QA thread inside a
                                      small-path PR (label `tweak`, factory ADR 0014 D1): there every commit
-                                     that touches a test touches nothing outside qa/acceptance/
+                                     that touches a test touches nothing outside qa/acceptance/. The guard
+                                     cannot tell whose commit that is: the reviewer reads the tests diff
   pending  qa/pending.txt            QA PRs add or remove lines; any other PR may delete lines (or add
                                      comments), and may park a scenario only when its own spec diff
                                      removes, retires or rewords THAT scenario, as
