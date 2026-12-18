@@ -16,7 +16,7 @@
   local: ~/dev/phrases
   what: Native iPhone app; one tap saves an English phrase just heard or said into flashcards.
   status: active
-  current: spec 001 lanes T1-T4 merged; iOS build fix in review (#15), then install on the owner's iPhone via Xcode; TestFlight waits for an Apple Developer account
+  current: spec 001 lanes T1-T4 merged; iOS build fix in review (#15), then a first device build
 - name: music-bio
   repo: marrakunta/music-bio
   local: ~/dev/music-bio

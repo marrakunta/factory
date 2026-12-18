@@ -2,7 +2,7 @@
 
 For the orchestrator only; workers read `agents/*.md`. Under 6000 bytes (CI): detail lives in `docs/process/`.
 
-`factory` holds how we work; each product repo holds what we build.
+`factory`: how we work; product repos: what we build.
 
 ## Roles
 - **Owner.** Decides at the four gates only.
