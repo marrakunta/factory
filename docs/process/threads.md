@@ -6,7 +6,8 @@ Read when starting or briefing a thread, before asking the owner anything, and b
 | Work | Model |
 |---|---|
 | Implementer lanes, process PRs | Opus (`claude-opus-5-5`) |
-| Spec reviews, `risk:high` reviews | Fable (`claude-fable-5-2`) |
+| Writing specs; spec reviews and the red-team pass; `risk:high` reviews | Fable (`claude-fable-5-2`) |
+| A lane that failed review or CI twice on Opus (takeover, label `fable`) | Fable |
 | Research, red team, ML and architecture design, debugging where Opus is stuck | Fable |
 | Reviews of `qa/` PRs | Opus |
 | End-of-spec evaluator (trial, ADR 0014 D2) | Fable |
@@ -24,7 +25,12 @@ Review mode and model per PR (`next_step.py` prints both):
 | `risk:low` + `review:end-of-spec` (trial, ADR 0014 D2) | none; last lane: whole spec and the live stand | Fable |
 | `tweak` (small path, `docs/process/small-path.md`) | light, one round; full when it carries `qa/` commits | Sonnet; Opus with `qa/` commits |
 
-Fable has its own weekly quota: use it where a stronger second mind pays off, never for implementation.
+Fable has its own weekly quota: use it where a stronger mind pays off. Implementation stays on Opus, except the takeover below.
+
+## Fable on specs and stuck lanes (ADR 0016)
+- **Specs are written on Fable.** The spec thread runs on Fable and follows `skills/spec.md`. The lanes it describes are built on Opus.
+- **Red team before G2.** The product's spec-reviewer thread (Fable, never the thread that wrote the spec) does the spec review and, in the same round, a red-team pass: how this spec fails for the user, what it forgot, which decision is a hidden one-way door, what is cheaper to cut. Findings are P1-P3 like any review. A G2 card is posted only after that pass, and its digest carries one line with what the red team found and what was changed.
+- **Takeover.** When a lane PR gets its second `CHANGES`, or its CI fails twice on fixes by the Opus thread, the lane goes to a Fable thread: label `fable` on the PR, the Opus thread stops, the Fable thread owns the PR from then on (fix, one more closing delta, merge card). `next_step.py` prints the handover for the review case; the CI case is counted by the owning thread. If the Fable thread also fails, the lane stops for the owner.
 
 ## One owning thread per PR (D3)
 - The thread that opens a PR owns it to the end: fixes, the merge card, the merge, the follow-up. Its PR body names it on the "Requested by" line (the project-thread link).

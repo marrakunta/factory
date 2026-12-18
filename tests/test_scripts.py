@@ -90,7 +90,15 @@ class NextStep(unittest.TestCase):
                commits=[{"committedDate": "2026-01-01T03:00:00Z", "sha": "def5678"}])
         self.assertIn("review mode closing delta (abc1234..", next_step.decide(p))
         two = one + [{"body": "Verdict: CHANGES P1", "createdAt": "2026-01-01T04:00:00Z"}]
-        self.assertTrue(next_step.decide(pr(labels=[{"name": "risk:medium"}], comments=two)).startswith("NEEDS_OWNER"))
+        medium = FORM.replace("Risk: low", "Risk: medium")
+        handover = next_step.decide(pr(labels=[{"name": "risk:medium"}], comments=two, body=medium))
+        self.assertTrue(handover.startswith("ACTION"))
+        self.assertIn("Fable thread", handover)
+        fable = [{"name": "risk:medium"}, {"name": next_step.TAKEOVER_LABEL}]
+        late = [{"committedDate": "2026-01-01T05:00:00Z", "sha": "aaa1111"}]
+        self.assertIn("closing delta", next_step.decide(pr(labels=fable, comments=two, body=medium, commits=late)))
+        three = two + [{"body": "Verdict: CHANGES P1", "createdAt": "2026-01-01T06:00:00Z"}]
+        self.assertTrue(next_step.decide(pr(labels=fable, comments=three, body=medium, commits=late)).startswith("NEEDS_OWNER"))
 
     def test_ready_puts_every_mergeable_pr_on_one_card(self):
         h = {"head": {"sha": "abc123"}}

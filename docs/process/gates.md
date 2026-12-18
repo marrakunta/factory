@@ -45,6 +45,7 @@ A digest, not a document. In Russian, short, at most about 8 lines:
 7. **Качество** (G4) - one line: сценарии с независимыми тестами N/M, мутационный счёт X%, баги QA до приёмки (P1/P2/P3), открытые баги. From `docs/process/qa.md`; no G4 card while a P1/P2 bug is open or a scenario has no live QA test.
 8. **Посмотреть** - a link to click and what to press, when the gate touches something visible. How to get it for each gate: `skills/preview.md`.
 9. **Дизайн** (G1/G2 with a visual part, G4) - one line: `/design-system:review` ran, findings fixed or listed (ADR 0012). No such card without it.
+10. **Красная команда** (G2) - one line: what the Fable red-team pass found and what changed in the spec (ADR 0016). No G2 card without it.
 
 ## A G4 "no", numbers and manual checks (ADR 0014 D5, D6)
 - The G4 card has three options: accept, "there is a bug", "I don't like the look". After either "no" the thread asks once what is wrong, sets a reminder for the next day and keeps the card's PRs open. No new spec starts on top of an unaccepted one unless the owner asks for it; a tweak he asks for instead goes the small path (`docs/process/small-path.md`).

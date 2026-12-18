@@ -35,6 +35,7 @@ import door_check  # noqa: E402
 import risk_tier  # noqa: E402
 
 MAX_REVIEW_ROUNDS = 2  # round 2 is the last: delta plus the P1s still open (ADR 0008 D3, was 3 in ADR 0006 D2)
+TAKEOVER_LABEL = "fable"  # ADR 0016 D3: a lane that failed twice on Opus is finished by a Fable thread
 END_OF_SPEC_LABEL = "review:end-of-spec"  # ADR 0006 D5: experiment, one spec at a time
 LIGHT_REVIEW_MAX_LINES = 400  # risk:low PRs at or under this many changed lines get a light review
 WAIT_POLL_SECONDS = 30
@@ -446,8 +447,12 @@ def decide(pr: dict) -> str:
     head_time = last_commit_time(pr)
     all_verdicts = verdicts(pr)
     rounds = sum(1 for _, v in all_verdicts if v == "CHANGES")
-    if rounds >= MAX_REVIEW_ROUNDS:
-        return (f"NEEDS_OWNER: PR #{n} failed review {rounds} times (round 2 is the last, ADR 0008 D3): a P1 is still open. "
+    taken_over = any(lb.get("name") == TAKEOVER_LABEL for lb in pr.get("labels", []))
+    if rounds == MAX_REVIEW_ROUNDS and not taken_over:
+        return (f"ACTION: PR #{n} failed review {rounds} times on Opus: add the label `{TAKEOVER_LABEL}` and hand the PR to a Fable thread "
+                "(ADR 0016 D3). It takes over the branch, fixes the open P1 and gets one more closing delta; the Opus thread stops.")
+    if rounds > MAX_REVIEW_ROUNDS:  # only reachable after the takeover's extra round
+        return (f"NEEDS_OWNER: PR #{n} failed review {rounds} times, the last after a Fable takeover (ADR 0008 D3, ADR 0016 D3): a P1 is still open. "
                 "Summarise the disagreement in REPORT.md and put it in the next batch card as a question.")
 
     current = [v for ts, v in all_verdicts if ts > head_time]
