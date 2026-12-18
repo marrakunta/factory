@@ -40,7 +40,7 @@ A behaviour change lands in a merged spec before any code. If a lane finds the s
 5. **Drive each PR** only with `python scripts/next_step.py <pr> --repo <owner>/<product> --wait`: it checks the form, waits for CI and prints one `ACTION`, `WAIT`, `NEEDS_OWNER` or `DONE`. Do it.
 6. **Review** when the script asks, by the product's reviewer thread on the model it names: `Follow factory/agents/reviewer.md. Your brief: python factory/scripts/brief.py review <pr> --repo <owner>/<product>`. One pass; P1 and cheap P2 go back; the rest become `friction` issues; round 2 is the last.
 7. **Merge.** `risk:low`/`medium`: green CI and an approving review of the latest commit (squash). `risk:high` waits for G3: data model, deleting data, auth, secrets, money, external contracts, any one-way door.
-8. **After merge.** The thread that merged runs the stand smoke; red twice means it reverts its merge (`docs/process/stand-smoke.md`, ADR 0018). Main and the stand green, close the issue, next lane. `REPORT.md` (cost: `scripts/lane_cost.py`) and `projects.yaml` change inside the lane or spec PR.
+8. **After merge.** Run the stand smoke; red twice: revert (`docs/process/stand-smoke.md`). Close the issue, next lane. `REPORT.md` (cost: `scripts/lane_cost.py`) and `projects.yaml` change inside the lane or spec PR.
 9. **Spec done.** Every lane merged, `PRODUCT.md` updated, demo at the top of `REPORT.md`. QA runs mode explore on the stand; P1/P2 bugs get fixed (`docs/process/qa.md`). Design review, then G4.
 
 ## Review by risk
