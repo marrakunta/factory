@@ -345,5 +345,23 @@ class Pulse(unittest.TestCase):
     def test_rounds_count_verdicts_only(self):
         self.assertEqual(pulse.rounds(["**Verdict: APPROVE** (no P1)", "Verdict: CHANGES", "thanks", None]), 2)
 
+    def test_unreadable_repo_is_skipped_and_the_next_still_runs(self):
+        import io
+        from contextlib import redirect_stdout
+        from unittest import mock
+
+        def fake(repo, *_):
+            if repo == "o/gone":
+                raise subprocess.CalledProcessError(1, ["gh"], stderr="gh: Not Found (HTTP 404)\nmore")
+            return [f"== {repo}", "WEEK  nothing merged"]
+
+        out = io.StringIO()
+        with mock.patch.object(pulse, "report", side_effect=fake), \
+                mock.patch.object(sys, "argv", ["pulse.py", "o/gone", "o/ok"]), redirect_stdout(out):
+            pulse.main()
+        self.assertEqual(out.getvalue().splitlines(), [
+            "== o/gone", "SKIP  not readable from this session: gh: Not Found (HTTP 404)",
+            "== o/ok", "WEEK  nothing merged"])
+
 if __name__ == "__main__":
     unittest.main()

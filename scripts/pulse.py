@@ -96,10 +96,11 @@ def main() -> None:
     for repo in repos:
         try:
             print("\n".join(report(repo, now, days, stale_hours)))
-        except subprocess.CalledProcessError:
+        except subprocess.CalledProcessError as e:
             # A repo this session cannot read (e.g. a paused product outside its scope) must not
-            # hide the repos after it.
-            print(f"== {repo}\nSKIP  not readable from this session")
+            # hide the repos after it. The first stderr line tells a scope limit from a real failure.
+            reason = ((e.stderr or "").strip().splitlines() or ["no stderr"])[0]
+            print(f"== {repo}\nSKIP  not readable from this session: {reason}")
 
 
 if __name__ == "__main__":
