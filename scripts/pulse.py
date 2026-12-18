@@ -12,6 +12,7 @@ What it cannot see (count by hand until the platform exposes it): decision cards
 messages outside gates, tokens. docs/process/pulse.md says where those go.
 """
 import re
+import subprocess
 import sys
 import time
 import calendar
@@ -93,7 +94,12 @@ def main() -> None:
         repos = repos_from_yaml((ROOT / "projects.yaml").read_text()) + [SELF_REPO]
     now = time.time()
     for repo in repos:
-        print("\n".join(report(repo, now, days, stale_hours)))
+        try:
+            print("\n".join(report(repo, now, days, stale_hours)))
+        except subprocess.CalledProcessError:
+            # A repo this session cannot read (e.g. a paused product outside its scope) must not
+            # hide the repos after it.
+            print(f"== {repo}\nSKIP  not readable from this session")
 
 
 if __name__ == "__main__":

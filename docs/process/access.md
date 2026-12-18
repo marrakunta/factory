@@ -22,3 +22,5 @@ Read when a step is blocked, or before planning work that needs GitHub, Railway 
 ## GitHub Actions (product CI)
 - Reaches the internet, including the stands. `stand-smoke` checks each deploy (`docs/process/stand-smoke.md`).
 - Has no Railway token and needs none: Railway deploys from GitHub on its own.
+- **Off until 2027-01-01.** The private-repo free minutes ran out on 2026-12-15 and the owner does not pay for more, so every workflow in the product repos and `factory` is disabled (owner's yes, 2026-12-16). Until then the thread that owns a PR runs `make verify` (and `make qa` when the spec needs it) in its own sandbox and posts a PR comment headed "Local CI (Actions budget out)" with the commands and results; that comment stands in for the checks. A new repo starts with Actions disabled too.
+- **On 2027-01-01** re-enable each workflow (`gh api -X PUT repos/<owner>/<repo>/actions/workflows/<id>/enable`) and run the full CI on `main` of every product before the next lane starts.
