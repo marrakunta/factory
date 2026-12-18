@@ -1,4 +1,4 @@
-# ADR 0015: Token budget, second pass: short-lived standing threads, effort by work, scheduled tasks, research budget, no third-party savers
+# ADR 0017: Token budget, second pass: short-lived standing threads, effort by work, scheduled tasks, research budget, no third-party savers
 
 - Status: Accepted
 - Date: 2026-12-18
@@ -11,11 +11,17 @@ The owner asked whether services, frameworks or skills can cut token use without
 - **What the vendor's cost guide says works** (code.claude.com/docs/en/costs): small context, model by task, lower effort for simple work, instructions on demand instead of always loaded, short sessions. "Your first message after a break longer than the cache lifetime misses the cache and reprocesses your full context."
 - **In this factory:** standing reviewer threads lived for days and were woken after long pauses; one scheduled check woke the same session twice a day for two days; scheduled tasks had no model set and one prompt did not ask for Sonnet; no rule on effort existed; about half of one day's threads were research on the strongest model with open-ended web search. The factory does not measure tokens: the cost line of `REPORT.md` was empty in three of four products, so the effect of these decisions is an estimate until the plan's usage page is compared week to week.
 
+Sources, opened on 2026-12-18 (the third-party measurements are their authors' numbers, not reproduced here):
+- JetBrains: https://blog.jetbrains.com/ai/2026/07/rtk-claude-code-token-savings/
+- Kontext: https://kontext.security/blog/token-saving-tools-benchmark
+- ThePricer: https://www.thepricer.org/how-much-do-claude-code-token-saving-tools-actually-save/
+- Claude Code cost guide: https://code.claude.com/docs/en/costs
+
 ## Decisions
 The owner chose the package on a decision card (2026-12-18).
 - **D1. Standing reviewer and QA threads live for one spec.** They are reused by message within the spec, resolved when it passes G4, and replaced by a new thread after 24 h of quiet. For `factory`: one day of process PRs.
 - **D2. Effort by work.** `medium` for light, delta and closing reviews, `tweak` reviews and scheduled checks; the default elsewhere; `xhigh`/`max` only on the owner's ask. Spec and `risk:high` reviews and implementation are not lowered.
-- **D3. Scheduled tasks run in a new thread each time**, switch themselves to Sonnet, keep state in a project memory file and resolve themselves.
+- **D3. Scheduled tasks run in a new thread each time**, switch themselves to Sonnet, keep state in a project memory file and resolve themselves. They read `fleet.md` only when their skill names it (the daily rule sync compares against it).
 - **D4. Research threads have a search budget:** standard search first, at most 15 searches and page reads before the first report, the count stated in the report.
 - **D5. No third-party token savers** until an independent measurement on Claude Code shows a saving with unchanged task success.
 

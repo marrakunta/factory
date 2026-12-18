@@ -466,7 +466,7 @@ def decide(pr: dict) -> str:
                 return (f"ACTION: send to the thread that opened PR #{n}: complete the PR form before review: "
                         + "; ".join(gaps) + ".")
         mode, model = review_plan(pr, len(all_verdicts))
-        kind = "spec" if is_spec_pr(pr) else "code"  # ADR 0013 D3, ADR 0015 D1: one standing reviewer thread per product, kind and spec
+        kind = "spec" if is_spec_pr(pr) else "code"  # ADR 0013 D3, ADR 0017 D1: one standing reviewer thread per product, kind and spec
         return (f"ACTION: send PR #{n} to the product's {kind}-reviewer thread for this spec (start one if there is none or it was quiet for 24 h), "
                 f"on {model}, review mode {mode}. The verdict goes back to the PR's owning thread. "
                 f"Brief: Follow factory/agents/reviewer.md. Your brief: "
