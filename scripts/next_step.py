@@ -364,7 +364,7 @@ def fixes_need_no_rereview(pr: dict) -> bool:
 
 def end_of_spec(pr: dict) -> bool:
     """ADR 0006 D5 experiment: the spec's risk:low lanes skip per-lane review; its last lane gets one
-    Opus review of the whole spec. Never for medium/high, spec or QA PRs."""
+    Fable review of the whole spec and the live stand (ADR 0014 D2). Never for medium/high, spec or QA PRs."""
     return (any(lb.get("name") == END_OF_SPEC_LABEL for lb in pr.get("labels", []))
             and risk_of(pr) == "low" and not is_spec_pr(pr) and not pr.get("touchesQa"))
 
@@ -376,7 +376,7 @@ def review_plan(pr: dict, earlier_verdicts: int) -> tuple[str, str]:
     # ADR 0013 D1: specs and risk:high on Fable; QA-owned files on Opus; everything else on Sonnet
     model = "fable" if is_spec_pr(pr) or risk == "high" else "opus" if qa else "sonnet"
     if end_of_spec(pr) and pr.get("lastLane") and not earlier_verdicts:
-        return "end-of-spec (every lane of the spec since the spec merged, plus the live stand)", "opus"
+        return "end-of-spec (every lane of the spec since the spec merged, plus the live stand)", "fable"
     if earlier_verdicts:  # round 2 is the last (ADR 0008 D3): open P1s and what the fix broke, nothing else
         sha = last_reviewed_sha(pr)
         rng = f" ({sha}..{pr.get('headSha', 'HEAD')[:12]})" if sha else " (since the last review)"

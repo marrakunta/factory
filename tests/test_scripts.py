@@ -13,6 +13,7 @@ import check_fleet  # noqa: E402
 import door_check  # noqa: E402
 import next_step  # noqa: E402
 import open_lanes  # noqa: E402
+import pulse  # noqa: E402
 
 FORM = """## Intent
 Closes #7
@@ -117,7 +118,7 @@ class NextStep(unittest.TestCase):
         label = [{"name": "risk:low"}, {"name": next_step.END_OF_SPEC_LABEL}]
         self.assertIn("pulls/5/merge", next_step.decide(pr(labels=label)))
         last = next_step.decide(pr(labels=label, lastLane=True))
-        self.assertIn("on opus, review mode end-of-spec", last)
+        self.assertIn("on fable, review mode end-of-spec", last)
         medium = [{"name": "risk:medium"}, {"name": next_step.END_OF_SPEC_LABEL}]
         self.assertIn("reviewer thread", next_step.decide(pr(labels=medium, body=FORM.replace("Risk: low", "Risk: medium"))))
         self.assertIn("reviewer thread", next_step.decide(pr(labels=label, touchesQa=True)))
@@ -305,6 +306,33 @@ class Fleet(unittest.TestCase):
     def test_repo_passes(self):
         self.assertEqual(check_fleet.problems(ROOT), [])
 
+
+
+class Pulse(unittest.TestCase):
+    NOW = pulse.ts("2026-12-18T12:00:00Z")
+
+    def test_repos_from_yaml(self):
+        text = "- name: a\n  repo: o/a\n  local: ~/dev/a\n- name: b\n  repo: o/b-c\n"
+        self.assertEqual(pulse.repos_from_yaml(text), ["o/a", "o/b-c"])
+
+    def test_stale_is_older_than_the_limit_oldest_first(self):
+        prs = [{"number": 1, "created_at": "2026-12-18T10:00:00Z"},
+               {"number": 2, "created_at": "2026-12-16T10:00:00Z"},
+               {"number": 3, "created_at": "2026-12-14T10:00:00Z"}]
+        self.assertEqual([p["number"] for p in pulse.stale(prs, self.NOW, 24)], [3, 2])
+
+    def test_merged_window_and_median(self):
+        prs = [{"created_at": "2026-12-18T08:00:00Z", "merged_at": "2026-12-18T10:00:00Z"},
+               {"created_at": "2026-12-17T08:00:00Z", "merged_at": "2026-12-17T12:00:00Z"},
+               {"created_at": "2026-12-01T08:00:00Z", "merged_at": "2026-12-01T09:00:00Z"},
+               {"created_at": "2026-12-18T08:00:00Z", "merged_at": None}]
+        recent = pulse.merged_since(prs, self.NOW, 7)
+        self.assertEqual(len(recent), 2)
+        self.assertEqual(pulse.hours_to_merge(recent), 3.0)
+        self.assertIsNone(pulse.hours_to_merge([]))
+
+    def test_rounds_count_verdicts_only(self):
+        self.assertEqual(pulse.rounds(["**Verdict: APPROVE** (no P1)", "Verdict: CHANGES", "thanks", None]), 2)
 
 if __name__ == "__main__":
     unittest.main()
