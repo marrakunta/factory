@@ -373,7 +373,8 @@ def review_plan(pr: dict, earlier_verdicts: int) -> tuple[str, str]:
     """(mode, model) for the next review round. See fleet.md, 'Review by risk'."""
     risk = risk_of(pr)
     qa = pr.get("touchesQa", False)  # tests and tools that judge other PRs: a weak one hides every later bug
-    model = "opus" if is_spec_pr(pr) or risk == "high" or qa else "sonnet"
+    # ADR 0013 D1: specs and risk:high on Fable; QA-owned files on Opus; everything else on Sonnet
+    model = "fable" if is_spec_pr(pr) or risk == "high" else "opus" if qa else "sonnet"
     if end_of_spec(pr) and pr.get("lastLane") and not earlier_verdicts:
         return "end-of-spec (every lane of the spec since the spec merged, plus the live stand)", "opus"
     if earlier_verdicts:  # round 2 is the last (ADR 0008 D3): open P1s and what the fix broke, nothing else
@@ -465,7 +466,9 @@ def decide(pr: dict) -> str:
                 return (f"ACTION: send to the thread that opened PR #{n}: complete the PR form before review: "
                         + "; ".join(gaps) + ".")
         mode, model = review_plan(pr, len(all_verdicts))
-        return (f"ACTION: start a fresh reviewer thread for PR #{n} on {model}, review mode {mode}. "
+        kind = "spec" if is_spec_pr(pr) else "code"  # ADR 0013 D3: one standing reviewer thread per product and kind
+        return (f"ACTION: send PR #{n} to the product's {kind}-reviewer thread (start it only if there is none), "
+                f"on {model}, review mode {mode}. The verdict goes back to the PR's owning thread. "
                 f"Brief: Follow factory/agents/reviewer.md. Your brief: "
                 f"python factory/scripts/brief.py review {n} --repo {pr['repo']}")
     if current[-1] == "CHANGES":

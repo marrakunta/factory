@@ -10,22 +10,22 @@
   local: ~/dev/sc-radio
   what: Listen to one SoundCloud track together in sync; host creates a station, listeners join by link. Railway only.
   status: active
-  current: spec 001 (V1, sync quality first) in review, PR #1
+  current: specs 001-009 merged, 009 (particle cover) accepted 2026-12-18; spec 010 in review (#57); G4 for v1 (specs 001-007) open
 - name: phrases
   repo: marrakunta/phrases
   local: ~/dev/phrases
   what: Native iPhone app; one tap saves an English phrase just heard or said into flashcards.
   status: active
-  current: spec 001 approved (G1/G2 2026-12-15); lane T1 core package in review (phrases#7); then T2a → (T2b ∥ T3) → T4
+  current: spec 001 lanes T1-T4 merged; iOS build fix in review (#15), then install on the owner's iPhone via Xcode; TestFlight waits for an Apple Developer account
 - name: music-bio
   repo: marrakunta/music-bio
   local: ~/dev/music-bio
   what: Music autobiography: life in songs by chapters with YouTube, stories and photos, shared as one link. Web (phone and desktop), Railway.
-  status: setup
-  current: look approved (prototype v3, 2026-12-16); ADR 0001 + spec 001 drafted, waiting for the repo
+  status: active
+  current: spec 001 lanes T1a-T3 merged, Calm craft tokens adopted (#17); G4 for spec 001 next
 - name: ventures-dashboard
   repo: marrakunta/ventures-dashboard
   local: ~/dev/ventures-dashboard
   what: Daily dashboard for an idea-research pipeline (today page, open asks, ideas, briefs); reads and writes its data repo. Web, Railway project ventures-dashboard.
-  status: active
-  current: spec 001 approved (G2 2026-12-16); lane T1 server skeleton in progress (ventures-dashboard#2), then T2 → T3 → T4
+  status: paused
+  current: spec 001 accepted (G4 2026-12-16); not developed since 2026-12-17 (the idea project uses an artifact dashboard instead)

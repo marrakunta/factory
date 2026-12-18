@@ -54,7 +54,7 @@ Each gate is one yes/no card with a short digest and something to click: a proto
 | `docs/process/` | Detail loaded only when a step needs it: gates, QA, reports, access, CI time, new product |
 | `docs/adr/` | Decisions about the factory itself, with context and consequences |
 | `agents/` | Self-contained instructions for implementer, reviewer and QA threads |
-| `skills/` | grill (idea → ADR), spec, review, preview (what to show at a gate), weed (weekly cleanup) |
+| `skills/` | grill (idea → ADR), spec, review, preview (what to show at a gate), weed (weekly cleanup), sync (daily rule drift check) |
 | `scripts/` | `next_step.py`, `brief.py` (a worker's brief), `open_lanes.py`, `door_check.py`, `lane_cost.py`, `bootstrap_product.sh`, `setup_labels.sh`, `check_fleet.py` |
 | `templates/` | Starting files for a product: `CLAUDE.md`, `PRODUCT.md`, `REPORT.md`, spec and ADR templates, PR and issue templates, QA tooling and workflows |
 | `marrakunta/design` | The shared visual identity every product starts from (ADR 0011). Threads use it only as the `design-system` plugin and send gaps back with `/design-system:feedback` (ADR 0012) |
