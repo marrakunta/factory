@@ -19,11 +19,12 @@ hooks="$(dirname "$target")/factory-hooks"
 mkdir -p "$hooks"
 cp "$src/hooks/"*.py "$hooks/"
 mkdir -p "$hooks/git"
-cp "$src/hooks/git/pre-push" "$hooks/git/"
-chmod +x "$hooks/git/pre-push"
+cp "$src/hooks/git/pre-push" "$src/hooks/git/pre-commit" "$hooks/git/"
+chmod +x "$hooks/git/pre-push" "$hooks/git/pre-commit"
 # Cloud threads preload Claude Code before this script runs, so the Claude hooks below only take
 # effect where the session starts later. git reads its global config on every command, so the
-# pre-push rules (no push to main, no force-push outside claude/*) hold in every thread at once.
+# pre-push rules (no push to main, no force-push outside claude/*) and the pre-commit rules (no .env
+# file, no key, noreply email in a public repo; ADR 0019 D5) hold in every thread at once.
 if [ -z "${1:-}" ]; then git config --global core.hooksPath "$hooks/git"; fi
 python3 - "$hooks" "$target" "$src/settings.json" <<'PY'
 import json, sys

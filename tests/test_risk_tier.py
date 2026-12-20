@@ -15,12 +15,13 @@ class RiskTier(unittest.TestCase):
         for f in [".github/workflows/ci.yml", ".claude/settings.json", "templates/.claude/hooks/guard.py", "CLAUDE.md",
                   "Dockerfile", "railway.json", "server/app/migrations/0001_initial.sql", "server/migrations/002.sql",
                   "prisma/schema.prisma", "server/src/session.ts", "scripts/hash-password.mjs", "src/billing/plan.ts",
-                  ".env.example", "App/Phrases/Phrases.entitlements", "App/Widgets/Info.plist", "docker-compose.yml"]:
+                  ".env.example", "qa/tools/guard.py", "qa/mutation.json", "templates/qa/tools/trace.py",
+                  "qa/playwright.qa.config.ts", "App/Phrases/Phrases.entitlements", "App/Widgets/Info.plist", "docker-compose.yml"]:
             self.assertEqual(self.tier(["README.md", f]), "high", f)
 
     def test_low_only(self):
         for files in [["README.md", "docs/adr/0009-x.md"], ["tests/test_hooks.py"], ["app/src/a.test.ts", "e2e/flow.spec.ts"],
-                      ["e2e/login.spec.ts"], ["qa/acceptance/a.qa.ts"], ["design/shot.png"], ["Core/Tests/CoreTests/AT.swift"]]:
+                      ["e2e/login.spec.ts"], ["qa/acceptance/a.qa.ts"], ["qa/pending.txt", "qa/known-bugs.txt", "qa/README.md"], ["design/shot.png"], ["Core/Tests/CoreTests/AT.swift"]]:
             self.assertEqual(self.tier(files), "low", files)
 
     def test_medium(self):

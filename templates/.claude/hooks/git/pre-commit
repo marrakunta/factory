@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""git pre-commit hook: the commit-time hard rules, checked by git itself (ADR 0019 D5).
+
+Why a git hook: cloud project threads apply no Claude Code hooks or deny rules from a repository, but git
+reads `core.hooksPath` on every command (factory/scripts/install_cloud_hooks.sh sets it), so this runs there.
+
+Blocks a commit that
+  env      adds or changes a .env file (.env.example / .sample / .template are fine);
+  secret   adds a line that holds a live-looking key (Anthropic, GitHub, AWS, Google, Slack, a private key);
+  email    is authored with a personal email in a public repo (PUBLIC_REPOS): only noreply addresses there.
+Exit 1 stops the commit and says why. Like any git hook it is skipped by `--no-verify`, and git does not run it for
+cherry-pick, merge, rebase or revert: a seatbelt, not a lock.
+A crash lets the commit through with a visible error, like guard.py. Tests: factory/tests/test_hooks.py.
+"""
+import re
+import subprocess
+import sys
+
+PUBLIC_REPOS = ("marrakunta/factory",)
+ENV_OK_SUFFIXES = (".example", ".sample", ".template", ".dist", ".defaults")  # keep in sync with guard.py
+NOREPLY = re.compile(r"(@users\.noreply\.github\.com|^noreply@(github|anthropic)\.com)$", re.I)
+SECRETS = {
+    "Anthropic API key": r"sk-ant-[A-Za-z0-9_-]{24,}",
+    "GitHub token": r"\b(gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,})",
+    "AWS access key": r"\b(AKIA|ASIA)[0-9A-Z]{16}\b",
+    "Google API key": r"\bAIza[0-9A-Za-z_-]{35}\b",
+    "Slack token": r"\bxox[abprs]-[A-Za-z0-9-]{20,}",
+    "private key": r"-----BEGIN (RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----",
+}
+
+
+def git(*args: str) -> str:
+    out = subprocess.run(["git", *args], capture_output=True, check=True).stdout
+    return out.decode("utf-8", errors="replace")  # a Latin-1 file must not crash the scan and let a key through
+
+
+def is_env_path(path: str) -> bool:
+    base = path.rsplit("/", 1)[-1]
+    return bool(re.fullmatch(r"\.env(\.[\w.-]+)?", base)) and not base.endswith(ENV_OK_SUFFIXES)
+
+
+def slug(url: str) -> str:
+    m = re.search(r"[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", url.strip())
+    return m.group(1) if m else ""
+
+
+def problems() -> list[str]:
+    out = []
+    staged = [f for f in git("diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z").split("\0") if f]
+    out += [f"env: {f} is a secrets file; .env files are never committed" for f in staged if is_env_path(f)]
+    name, in_hunk = "", False
+    for line in git("diff", "--cached", "--no-color", "--unified=0", "--diff-filter=ACMR").splitlines():
+        if line.startswith("diff --git "):
+            in_hunk = False
+        elif line.startswith("@@"):
+            in_hunk = True
+        elif not in_hunk and line.startswith("+++ "):  # a header only before the file's first hunk
+            name = line[6:] if line.startswith("+++ b/") else line[4:]
+        elif in_hunk and line.startswith("+"):
+            for what, rx in SECRETS.items():
+                if re.search(rx, line):
+                    out.append(f"secret: {name} adds what looks like a {what}; keys live in the provider's settings, never in the repo")
+    try:
+        origin = git("remote", "get-url", "origin")
+    except subprocess.CalledProcessError:
+        origin = ""
+    if slug(origin) in PUBLIC_REPOS:
+        for var in ("GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"):
+            m = re.search(r"<([^>]*)>", git("var", var))
+            if m and not NOREPLY.search(m.group(1)):
+                out.append(f"email: {var.split('_')[1].lower()} email of this commit is not a noreply address, and {slug(origin)} is public; "
+                           "set `git config user.email <id>+<login>@users.noreply.github.com` in this repo")
+    return sorted(set(out))
+
+
+def main() -> int:
+    try:
+        found = problems()
+    except Exception as e:  # a broken hook must not stop every commit: fail open, but say so
+        print(f"factory pre-commit error (commit allowed): {e!r}", file=sys.stderr)
+        return 0
+    if found:
+        print("BLOCKED by factory pre-commit:\n  " + "\n  ".join(found)
+              + "\nThis is a hard rule. Fix the commit; if the step is really needed, ask the owner on a yes/no card.", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

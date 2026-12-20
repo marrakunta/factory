@@ -202,6 +202,77 @@ class PrePushTest(unittest.TestCase):
         self.assertEqual(self.push(work, "origin", "main").returncode, 0)
 
 
+class PreCommitTest(unittest.TestCase):
+    """The git pre-commit hook, run by real git commits."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.hooks = HOOKS / "git"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def repo(self, slug, email="1+t@users.noreply.github.com"):
+        work = Path(self.tmp.name) / slug.replace("/", "_")
+        subprocess.run(["git", "init", "-q", "-b", "claude/x", str(work)], check=True)
+        for args in (["config", "user.email", email], ["config", "user.name", "t"], ["config", "commit.gpgsign", "false"],
+                     ["remote", "add", "origin", f"https://github.com/{slug}.git"]):
+            subprocess.run(["git", "-C", str(work), *args], check=True, capture_output=True)
+        return work
+
+    def commit(self, work, name, text="x\n"):
+        (work / name).parent.mkdir(parents=True, exist_ok=True)
+        (work / name).write_text(text)
+        subprocess.run(["git", "-C", str(work), "add", "-f", name], check=True)
+        p = subprocess.run(["git", "-C", str(work), "-c", f"core.hooksPath={self.hooks}", "commit", "-q", "-m", name],
+                           capture_output=True, text=True)
+        if p.returncode:
+            subprocess.run(["git", "-C", str(work), "rm", "-q", "--cached", name], check=True)
+        return p
+
+    def test_env_files_and_keys_are_refused(self):
+        work = self.repo("marrakunta/unfold", email="me@example.com")  # private repo: any email
+        self.assertEqual(self.commit(work, "app/a.ts").returncode, 0)
+        self.assertEqual(self.commit(work, ".env.example", "KEY=\n").returncode, 0)
+        for name in [".env", "server/.env.local", ".env.production"]:
+            p = self.commit(work, name, "A=1\n")
+            self.assertEqual(p.returncode, 1, name)
+            self.assertIn("env:", p.stderr)
+        # keys are built here so this file never holds one
+        keys = ["sk-" + "ant-api03-" + "a1B2" * 8, "gh" + "p_" + "a1B2" * 9, "AK" + "IA" + "ABCDEFGH12345678",
+                "-----BEGIN " + "OPENSSH PRIVATE KEY-----", "AI" + "za" + "a1B2_" * 7]
+        for i, key in enumerate(keys):
+            p = self.commit(work, f"src/k{i}.ts", f"const k = '{key}';\n")
+            self.assertEqual(p.returncode, 1, key[:8])
+            self.assertIn("secret:", p.stderr)
+        # a file that is not UTF-8 in the same commit must not switch the scan off
+        (work / "l.txt").write_bytes("caf\xe9\n".encode("latin-1"))
+        subprocess.run(["git", "-C", str(work), "add", "l.txt"], check=True)
+        p = self.commit(work, "src/k.txt", keys[0] + "\n")
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("secret:", p.stderr)
+        subprocess.run(["git", "-C", str(work), "rm", "-q", "--cached", "l.txt"], check=True)
+        # an added line that starts with "++ " looks like a file header in the diff
+        p = self.commit(work, "src/plus.txt", "a\n++ " + keys[1] + "\n")
+        self.assertEqual(p.returncode, 1)
+        ok = "const a = process.env.ANTHROPIC_API_KEY; // sk-ant-... goes in Railway\nconst sha = 'ghp_short';\n"
+        self.assertEqual(self.commit(work, "src/ok.ts", ok).returncode, 0)
+
+    def test_public_repo_takes_only_noreply_emails(self):
+        work = self.repo("marrakunta/factory", email="me@example.com")
+        p = self.commit(work, "a.md")
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("not a noreply address", p.stderr)
+        for email in ["1649468+someone@users.noreply.github.com", "noreply@anthropic.com"]:
+            subprocess.run(["git", "-C", str(work), "config", "user.email", email], check=True)
+            self.assertEqual(self.commit(work, f"{email}.md").returncode, 0, email)
+
+    def test_broken_hook_input_fails_open(self):
+        p = subprocess.run([sys.executable, str(self.hooks / "pre-commit")], cwd=self.tmp.name, capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0)  # not a git repository
+        self.assertIn("commit allowed", p.stderr)
+
+
 class FormatTest(unittest.TestCase):
     def test_runs_project_formatters_and_stays_silent_without_them(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -243,6 +314,10 @@ class InstallTest(unittest.TestCase):
         for settings, base in [(ROOT / "templates/.claude/settings.json", ROOT / "templates"),
                                (ROOT / ".claude/settings.json", ROOT)]:
             data = json.loads(settings.read_text())
+            deny = data["permissions"]["deny"]  # ADR 0019 D6: the file tools never open a secrets file
+            for rule in ("Read(.env)", "Edit(.env)", "Read(.env.local)", "Edit(.env.production)"):
+                self.assertIn(rule, deny)
+            self.assertFalse([r for r in deny if "example" in r or r.endswith("(.env.*)")], "the examples stay readable")
             for groups in data["hooks"].values():
                 for g in groups:
                     for h in g["hooks"]:
@@ -261,6 +336,8 @@ class InstallTest(unittest.TestCase):
             self.assertEqual(len(data["hooks"]["Stop"]), 1)
             self.assertEqual(len(data["hooks"]["PreToolUse"]), 1)
             cmd = data["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+            for hook in ("pre-push", "pre-commit"):
+                self.assertTrue(os.access(Path(tmp) / "factory-hooks" / "git" / hook, os.X_OK), hook)
             installed = Path(tmp) / "factory-hooks" / "guard.py"
             self.assertIn(str(installed), cmd)  # a copy, so checking out an old factory commit keeps the guard
             bad = json.dumps({"tool_name": "Bash", "tool_input": {"command": "cat .env"}})
