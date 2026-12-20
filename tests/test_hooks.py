@@ -245,6 +245,16 @@ class PreCommitTest(unittest.TestCase):
             p = self.commit(work, f"src/k{i}.ts", f"const k = '{key}';\n")
             self.assertEqual(p.returncode, 1, key[:8])
             self.assertIn("secret:", p.stderr)
+        # a file that is not UTF-8 in the same commit must not switch the scan off
+        (work / "l.txt").write_bytes("caf\xe9\n".encode("latin-1"))
+        subprocess.run(["git", "-C", str(work), "add", "l.txt"], check=True)
+        p = self.commit(work, "src/k.txt", keys[0] + "\n")
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("secret:", p.stderr)
+        subprocess.run(["git", "-C", str(work), "rm", "-q", "--cached", "l.txt"], check=True)
+        # an added line that starts with "++ " looks like a file header in the diff
+        p = self.commit(work, "src/plus.txt", "a\n++ " + keys[1] + "\n")
+        self.assertEqual(p.returncode, 1)
         ok = "const a = process.env.ANTHROPIC_API_KEY; // sk-ant-... goes in Railway\nconst sha = 'ghp_short';\n"
         self.assertEqual(self.commit(work, "src/ok.ts", ok).returncode, 0)
 

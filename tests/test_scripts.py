@@ -203,12 +203,12 @@ class NextStep(unittest.TestCase):
 
     def test_deleted_decisions_go_back_before_anything_else(self):
         files = [{"filename": "specs/003-x.md", "status": "modified",
-                  "patch": "@@\n-- **§2.1** old text\n+- **§2.1** _(superseded by spec 004 §2.2)_ old text\n-- **§2.3** gone\n context"},
+                  "patch": "@@\n-- **§2.1** old text\n+- **§2.1** _(superseded by spec 004 §2.2)_ old text\n-- **§2.3** gone\n-- **§2.4.1** sub gone\n-- **§2.4.2** a\n+- **§2.4.2** b\n context"},
                  {"filename": "docs/adr/0004-y.md", "status": "modified", "patch": "@@\n-- **D2.** gone\n-- **D3 (one-way door).** x\n+- **D3 (one-way door).** y"},
                  {"filename": "docs/adr/0005-z.md", "status": "removed"},
                  {"filename": "specs/big.md", "status": "modified"}, {"filename": "README.md", "status": "modified", "patch": "-- **D9.** x"}]
         gone = next_step.deleted_decisions(files)
-        self.assertEqual(gone, ["specs/003-x.md §2.3", "docs/adr/0004-y.md D2", "docs/adr/0005-z.md (whole file)"])
+        self.assertEqual(gone, ["specs/003-x.md §2.3", "specs/003-x.md §2.4.1", "docs/adr/0004-y.md D2", "docs/adr/0005-z.md (whole file)"])
         out = next_step.decide(pr(deletedDecisions=gone))
         self.assertIn("decisions are never deleted", out)
         self.assertIn("specs/003-x.md §2.3", out)
@@ -229,7 +229,7 @@ class NextStep(unittest.TestCase):
         self.assertIn("screenshots or a video", step(["App/Phrases/Views/CardView.swift"]))
         for body in [medium + "![host](https://x/host.png)", medium + "Shots: sc-radio/T2/host-360.png", medium + "No visible change: rename only"]:
             self.assertNotIn("screenshots", step(["web/src/Player.tsx"], body))
-        for files in [["web/src/Player.test.tsx"], ["server/src/room.ts"], ["web/e2e/flow.spec.ts"], ["App/Phrases/Tests/CardTests.swift"]]:
+        for files in [["web/src/Player.test.tsx"], ["server/src/room.ts"], ["web/e2e/flow.spec.ts"], ["App/PhrasesTests/CardTests.swift"], ["App/PhrasesUITests/FlowTests.swift"]]:
             self.assertNotIn("screenshots", step(files))
 
     def test_risk_line_must_match_label(self):

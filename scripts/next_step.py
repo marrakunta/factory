@@ -392,10 +392,10 @@ def review_plan(pr: dict, earlier_verdicts: int) -> tuple[str, str]:
 
 
 DECISION_FILE = re.compile(r"^(specs/\d{3,4}-[\w.-]+|docs/adr/\d{4}-[\w.-]+)\.md$")
-DECISION_ID = re.compile(r"^\s*-\s*\*\*(§\d+\.\d+|D\d+)\b")
+DECISION_ID = re.compile(r"^\s*-\s*\*\*(§\d+(?:\.\d+)+|D\d+)\b")
 STATUS_FILES = {"REPORT.md", "projects.yaml"}
 UI_FILE = re.compile(r"(^|/)(web|app|App|ui|frontend|client)/.*\.(tsx|jsx|vue|svelte|css|scss|html|swift)$")
-UI_TEST = re.compile(r"(\.(test|spec)\.[jt]sx?$|(^|/)(tests?|__tests__|e2e|Tests)/)")
+UI_TEST = re.compile(r"(\.(test|spec)\.[jt]sx?$|(^|/)(tests?|__tests__|e2e|\w*Tests)/)")
 SCREENSHOT = re.compile(r"!\[|<img\b|<video\b|\.(png|jpe?g|webp|gif|mp4|webm|mov)\b|no visible change", re.IGNORECASE)
 
 
