@@ -16,6 +16,22 @@ There is no approval file and no bypass flag: the owner never runs commands, and
 
 It is a seatbelt against mistakes, not a sandbox: `python -c` building a path at run time gets past it.
 
+## Deny rules
+`templates/.claude/settings.json` also carries `permissions.deny` for the file tools: `Read` and `Edit` of `.env`, `.env.local`, `.env.*.local`, `.env.development`, `.env.production`, `.env.staging`, `.env.test` at any depth (ADR 0019 D6). An explicit list, so `.env.example` stays readable. A deny rule wins over any allow rule and any hook answer; the guard still covers Bash. Like the Claude hooks, deny rules apply on the Mac and in Remote Control, not in cloud threads.
+
+## Where each rule fires
+| Mechanism | Cloud thread | Mac, Remote Control | CI |
+|---|---|---|---|
+| Deny rules, Claude hooks (`guard.py`, `format.py`) | no | yes, in a repo that carries `.claude/` | no |
+| Git hooks `pre-push`, `pre-commit` (`core.hooksPath`) | yes | after running the installer | no |
+| `next_step.py` (risk floor, PR form, deleted decisions, status-only PRs, QA coverage) | yes | yes | no |
+| GitHub ruleset on `main` (`factory`; private repos need a paid plan) | yes | yes | yes |
+| Tool permissions of the Railway connector on claude.ai | yes | for the account's connectors | no |
+| Auto mode classifier (force-push, unapproved merges, production deploys; reads `CLAUDE.md`) | yes | yes | no |
+| `qa-guard`, `check_fleet.py`, `make verify` | run by the thread until Actions return | same | yes |
+
+A rule that a mechanism checks keeps its plain sentence in `CLAUDE.md` or the role file (ADR 0019 D10).
+
 ## Formatter
 `templates/.claude/hooks/format.py`, a PostToolUse hook on Edit and Write. It formats the edited file with the product's own tool, found by walking up from the file: prettier from `node_modules/.bin` when a prettier config is in reach, `ruff format` when the nearest `pyproject.toml` has `[tool.ruff]`, `swift format` when a `.swift-format` is in reach. Formats only (no lint autofix). Silent and never failing when the tool or config is missing.
 
@@ -26,5 +42,7 @@ It is a seatbelt against mistakes, not a sandbox: `python -c` building a path at
   It copies the hooks to `~/.claude/factory-hooks/` (so checking out an old factory commit cannot remove them) and points `~/.claude/settings.json` at them. Hooks are read once at session start; editing settings mid-session changes nothing.
   **Checked 2026-12-17, two fresh threads: the Claude hooks do not load there.** The cloud preloads Claude Code before the setup script finishes (preload 08:34:10, settings written 08:34:30), and hooks are read only at start. So in cloud threads the `.env`, `rm` and Railway rules stay prose-only.
   **What does hold in cloud threads: the push rules.** The installer also sets `git config --global core.hooksPath ~/.claude/factory-hooks/git`. git reads its config on every command, so `templates/.claude/hooks/git/pre-push` runs on every push from the first minute: no push or delete of main/master (except `marrakunta/ventures`), no non-fast-forward push outside `claude/*`. It sees the real refs, so it needs no command parsing. Like any git hook it is skipped by `git push --no-verify` or a `-c core.hooksPath=` override: a seatbelt, not a lock. The global path also hides repo-local `.git/hooks`, so a tool that installs there (`pre-commit install`, lefthook) will not run in cloud threads. Check: in a fresh thread, `git config --global core.hooksPath` prints the path and `git push origin HEAD:main` in a product repo is refused.
+  **The commit rules hold there too** (ADR 0019 D5): `templates/.claude/hooks/git/pre-commit` refuses a commit that adds a `.env` file, a line with a live-looking key, or, in a public repo, an author email that is not a noreply address.
+  Re-checked 2026-12-20 (Claude Code 2.1.353): the docs now say outright that cloud project threads apply no repository permission rules, hooks or `env`, and the guard still does not fire there.
 
 Tests: `tests/test_hooks.py` (every rule both ways, the formatter with fake tools, both installers).

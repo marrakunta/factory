@@ -26,6 +26,8 @@ SIZE_MEDIUM = 400  # same line as LIGHT_REVIEW_MAX_LINES: a big PR never gets a 
 HIGH_PATHS = [
     (r"(^|/)\.github/workflows/", "CI workflow"),
     (r"(^|/)\.claude/", "agent hooks and settings"),
+    # the tools and configs that judge a PR (qa-guard zone "tools"); tests, pending and known-bugs lists are not
+    (r"(^|/)qa/(?!acceptance/|pending\.txt$|known-bugs\.txt$|README\.md$)", "QA tooling"),
     (r"^(CLAUDE|AGENTS)\.md$", "agent instructions of the repo"),
     (r"(^|/)(Dockerfile[^/]*|docker-compose[^/]*\.ya?ml|railway\.(json|toml)|nixpacks\.toml|Procfile)$", "deploy config"),
     (r"(^|/)(migrations?|alembic)/", "database migration"),

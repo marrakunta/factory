@@ -201,6 +201,37 @@ class NextStep(unittest.TestCase):
         self.assertIn("complete the PR form", out)
         self.assertIn("Closes #N", out)
 
+    def test_deleted_decisions_go_back_before_anything_else(self):
+        files = [{"filename": "specs/003-x.md", "status": "modified",
+                  "patch": "@@\n-- **§2.1** old text\n+- **§2.1** _(superseded by spec 004 §2.2)_ old text\n-- **§2.3** gone\n context"},
+                 {"filename": "docs/adr/0004-y.md", "status": "modified", "patch": "@@\n-- **D2.** gone\n-- **D3 (one-way door).** x\n+- **D3 (one-way door).** y"},
+                 {"filename": "docs/adr/0005-z.md", "status": "removed"},
+                 {"filename": "specs/big.md", "status": "modified"}, {"filename": "README.md", "status": "modified", "patch": "-- **D9.** x"}]
+        gone = next_step.deleted_decisions(files)
+        self.assertEqual(gone, ["specs/003-x.md §2.3", "docs/adr/0004-y.md D2", "docs/adr/0005-z.md (whole file)"])
+        out = next_step.decide(pr(deletedDecisions=gone))
+        self.assertIn("decisions are never deleted", out)
+        self.assertIn("specs/003-x.md §2.3", out)
+        self.assertNotIn("never deleted", next_step.decide(pr(deletedDecisions=[])))
+
+    def test_status_only_pr_is_closed_except_the_g4_follow_up(self):
+        self.assertIn("changes only status files", next_step.decide(pr(files=["REPORT.md", "projects.yaml"])))
+        self.assertNotIn("status files", next_step.decide(pr(files=["REPORT.md", "web/a.test.ts"])))
+        self.assertNotIn("status files", next_step.decide(pr(files=["REPORT.md"], title="Spec 003: Done / Accepted by the owner")))
+        self.assertNotIn("status files", next_step.decide(pr(files=[])))
+
+    def test_ui_change_needs_screenshots_in_the_form(self):
+        medium = FORM.replace("Risk: low", "Risk: medium")
+
+        def step(files, body=medium):
+            return next_step.decide(pr(files=files, body=body, labels=[{"name": "risk:medium"}]))
+        self.assertIn("screenshots or a video", step(["web/src/Player.tsx"]))
+        self.assertIn("screenshots or a video", step(["App/Phrases/Views/CardView.swift"]))
+        for body in [medium + "![host](https://x/host.png)", medium + "Shots: sc-radio/T2/host-360.png", medium + "No visible change: rename only"]:
+            self.assertNotIn("screenshots", step(["web/src/Player.tsx"], body))
+        for files in [["web/src/Player.test.tsx"], ["server/src/room.ts"], ["web/e2e/flow.spec.ts"], ["App/Phrases/Tests/CardTests.swift"]]:
+            self.assertNotIn("screenshots", step(files))
+
     def test_risk_line_must_match_label(self):
         self.assertIn("label says risk:medium",
                       next_step.decide(pr(labels=[{"name": "risk:medium"}])))

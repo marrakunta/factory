@@ -194,6 +194,7 @@ def gh_pr(number: str, repo: str | None = None) -> dict:
         "doorProblems": door_problems,
         "touchesQa": touches_qa(files),
         "files": [f["filename"] for f in files],
+        "deletedDecisions": deleted_decisions(files),
         "lastLane": any(f["filename"] == "PRODUCT.md" for f in files),
         "requiredChecks": list(QA_REQUIRED) if has_qa(base, pr["base"]["sha"]) else [],
         "qaCoverage": qa_coverage(base, sha, pr.get("title", "") + "\n" + (pr.get("body") or ""))
@@ -325,6 +326,9 @@ def form_gaps(pr: dict) -> list[str]:
         gaps.append("'- Door: two-way|one-way' line with exactly one value")
     if not re.search(r"(Closes|Fixes|Resolves) #\d+", body):
         gaps.append("'Closes #N' link to the lane issue")
+    if screenshots_missing(pr):
+        gaps.append("screenshots or a video for the UI change (image links or file names in the body), "
+                    "or the words 'no visible change' with the reason")
     return gaps
 
 
@@ -387,6 +391,50 @@ def review_plan(pr: dict, earlier_verdicts: int) -> tuple[str, str]:
     return "full", model
 
 
+DECISION_FILE = re.compile(r"^(specs/\d{3,4}-[\w.-]+|docs/adr/\d{4}-[\w.-]+)\.md$")
+DECISION_ID = re.compile(r"^\s*-\s*\*\*(§\d+\.\d+|D\d+)\b")
+STATUS_FILES = {"REPORT.md", "projects.yaml"}
+UI_FILE = re.compile(r"(^|/)(web|app|App|ui|frontend|client)/.*\.(tsx|jsx|vue|svelte|css|scss|html|swift)$")
+UI_TEST = re.compile(r"(\.(test|spec)\.[jt]sx?$|(^|/)(tests?|__tests__|e2e|Tests)/)")
+SCREENSHOT = re.compile(r"!\[|<img\b|<video\b|\.(png|jpe?g|webp|gif|mp4|webm|mov)\b|no visible change", re.IGNORECASE)
+
+
+def deleted_decisions(files: list[dict]) -> list[str]:
+    """Decisions a PR removes from a spec or ADR (fleet.md "Spec first": never deleted, only marked
+    `superseded by` or `deprecated`). A decision id that is on a removed line and on no added line of the
+    same file is gone, and so is every decision of a deleted file. A file without a patch (too large) passes."""
+    out = []
+    for f in files:
+        name = f.get("filename") or ""
+        if not DECISION_FILE.match(name):
+            continue
+        if f.get("status") == "removed":
+            out.append(f"{name} (whole file)")
+            continue
+        removed, added = set(), set()
+        for line in (f.get("patch") or "").splitlines():
+            m = DECISION_ID.match(line[1:]) if line[:1] in "+-" else None
+            if m:
+                (added if line[0] == "+" else removed).add(m.group(1))
+        out += [f"{name} {d}" for d in sorted(removed - added)]
+    return out
+
+
+def status_only(pr: dict) -> bool:
+    """A PR that changes nothing but status files (docs/process/gates.md, "Status rides with the work").
+    The one allowed case is the G4 follow-up, which says "Accepted by the owner" in its title or body."""
+    files = pr.get("files") or []
+    if not files or not set(files) <= STATUS_FILES:
+        return False
+    return "accepted by the owner" not in (pr.get("title", "") + "\n" + (pr.get("body") or "")).lower()
+
+
+def screenshots_missing(pr: dict) -> bool:
+    """A PR that changes UI source names no screenshot or video (product CLAUDE.md, "Verify locally")."""
+    ui = [f for f in pr.get("files") or [] if UI_FILE.search(f) and not UI_TEST.search(f)]
+    return bool(ui) and not SCREENSHOT.search(pr.get("body") or "")
+
+
 def risk_floor(pr: dict) -> str | None:
     """ADR 0010: the changed paths and size set the lowest allowed risk label; the label may be higher, never lower."""
     if pr.get("files") is None:
@@ -416,6 +464,16 @@ def decide(pr: dict) -> str:
     risk = risk_of(pr)
     if risk not in {"low", "medium", "high"}:
         return f"ACTION: add exactly one label risk:low, risk:medium or risk:high to PR #{n}, matching the PR template."
+
+    if pr.get("deletedDecisions"):
+        return (f"ACTION: send to the thread that opened PR #{n}: it deletes decisions, and decisions are never deleted: "
+                + ", ".join(pr["deletedDecisions"])
+                + ". Put each one back with its number and mark it `superseded by ...` or `deprecated`.")
+
+    if status_only(pr):
+        return (f"ACTION: close PR #{n}: it changes only status files ({', '.join(sorted(pr['files']))}). Status rides with the work: "
+                "move these lines into the lane or spec PR they describe. The one exception is the G4 follow-up, "
+                "which says 'Accepted by the owner' in its title or body (docs/process/gates.md).")
 
     floor = risk_floor(pr)
     if floor:
