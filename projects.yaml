@@ -22,7 +22,7 @@
   local: ~/dev/music-bio
   what: Music autobiography: life in songs by chapters with YouTube, stories and photos, shared as one link. Web (phone and desktop), Railway.
   status: active
-  current: spec 001 lanes T1a-T3 merged, Calm craft tokens adopted (#17); G4 for spec 001 next
+  current: spec 001 accepted at G4 2026-12-21 (QA 27/27, report in project files music-bio/QA-001); next spec not started
 - name: ventures-dashboard
   repo: marrakunta/ventures-dashboard
   local: ~/dev/ventures-dashboard
