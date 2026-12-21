@@ -133,6 +133,16 @@ UI_LINE = ("UI work: load the design-system plugin (skill design-system:design-s
            "/design-system:review; gaps go to /design-system:feedback. Never edit DESIGN.md.")
 
 
+def test_commands(spec_num: str | None) -> str:
+    """ADR 0021 D5: the exact acceptance commands, so no thread has to find ci-time.md rule 9."""
+    near = f"`make qa SPEC={spec_num}`" if spec_num else "`make qa-near` (the specs this branch changes)"
+    return ("Tests (factory docs/process/ci-time.md rules 9-11): lint, unit and the e2e near your change before each push; "
+            f"QA acceptance while building: {near} (browser on four workers with a serial re-run, plus `qa/sim/`); "
+            "the full `make qa` once, on the head that will be merged; after a failure re-run only what failed "
+            "(`--last-failed`). If the product's Makefile has no `qa` target with SPEC yet, run "
+            "`npx playwright test -c qa/playwright.qa.config.ts --grep @S<NNN>-` instead.")
+
+
 def lane_brief(repo: str, number: str) -> str:
     issue = gh_api(f"repos/{repo}/issues/{number}")
     body = issue.get("body") or ""
@@ -141,6 +151,7 @@ def lane_brief(repo: str, number: str) -> str:
         body,
         excerpts(repo, body),
         "Also read: the product's CLAUDE.md and docs/primitives.yaml. Nothing else unless the code needs it.",
+        test_commands(m.group(1) if (m := SPEC_REF.search(body)) else None),
         UI_LINE,
     ])
 
@@ -195,7 +206,9 @@ def qa_brief(repo: str, number: str) -> str:
         f"## Decisions they cite, from {path}\n" + "\n".join(items(md, f"§{c}") or f"(§{c} not found)" for c in cited),
         "## Test strategy (§3b)\n" + (strategy.group(1).strip() if strategy else
             "The spec has no §3b yet: list the risks you test for at the top of your PR."),
-        "Contract you may import: shared/. Tools: qa/README.md, qa/tools/trace.py, qa/tools/test_smells.py.",
+        "Contract you may import: shared/ (and sim/ from qa/sim/, ADR 0021). "
+        "Tools: qa/README.md, qa/sim/README.md, qa/tools/trace.py, qa/tools/test_smells.py.",
+        test_commands(spec_num),
     ])
 
 

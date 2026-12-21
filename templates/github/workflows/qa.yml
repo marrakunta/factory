@@ -94,6 +94,14 @@ jobs:
           fi
         env:
           CI: "true"
+      # Scenarios on the virtual clock (qa/sim/, factory ADR 0021): seconds, so shard 1 runs them all.
+      # trace.py counts their tags as live, so they must run wherever the browser tests run.
+      - name: QA scenarios on the virtual clock
+        if: steps.scope.outputs.heavy == 'true' && matrix.shard == 1
+        working-directory: ${{ env.WORKDIR }}
+        run: make qa-sim
+        env:
+          CI: "true"
       # Known bugs (qa/known-bugs.txt, factory ADR 0008) run apart and are expected to fail; one that
       # passes is a warning that its fix PR should delete its line. Never red.
       - name: Known-bug tests still reproduce

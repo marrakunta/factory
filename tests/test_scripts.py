@@ -139,6 +139,11 @@ class NextStep(unittest.TestCase):
                                                {"filename": "web/a.ts", "additions": 9}]))
         self.assertTrue(next_step.touches_qa([{"filename": "qa/pending.txt", "additions": 1}]))
         self.assertTrue(next_step.touches_qa([{"filename": "qa/acceptance/a.qa.ts", "additions": 1}]))
+        self.assertTrue(next_step.touches_qa([{"filename": "sim/world.ts", "additions": 1}]))  # ADR 0021 D2
+        self.assertTrue(next_step.touches_qa([{"filename": "Makefile", "patch": "@@ -1 +1 @@\n+QA_PW = true\n"}]))
+        self.assertTrue(next_step.touches_qa([{"filename": "Makefile", "patch": "@@\n-include qa/qa.mk\n"}]))
+        self.assertTrue(next_step.touches_qa([{"filename": "Makefile", "patch": "@@\n+qa-near:\n+\ttrue\n"}]))
+        self.assertFalse(next_step.touches_qa([{"filename": "Makefile", "patch": "@@\n+lint:\n+\tnpx eslint .\n QA_PW = x\n"}]))
         self.assertTrue(next_step.touches_qa([{"filename": "specs/002-ui.md", "additions": 1}]))  # can park QA tests
         self.assertIn("on opus, review mode full", next_step.decide(pr(touchesQa=True)))
         self.assertIn("on sonnet, review mode light", next_step.decide(pr(touchesQa=False)))
@@ -315,6 +320,8 @@ class DoorCheck(unittest.TestCase):
 class Brief(unittest.TestCase):
     def test_section_ranges(self):
         self.assertEqual(brief.section_ids("§2.1-2.3, §2.7"), ["2.1", "2.2", "2.3", "2.7"])
+        self.assertIn("make qa SPEC=004", brief.test_commands("004"))
+        self.assertIn("make qa-near", brief.test_commands(None))
 
     def test_adr_refs(self):
         self.assertEqual(brief.adr_refs("- ADRs to read: 0002, 0004 D1, D5"), {"0002": [], "0004": ["D1", "D5"]})

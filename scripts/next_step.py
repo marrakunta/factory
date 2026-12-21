@@ -40,6 +40,8 @@ END_OF_SPEC_LABEL = "review:end-of-spec"  # ADR 0006 D5: experiment, one spec at
 LIGHT_REVIEW_MAX_LINES = 400  # risk:low PRs at or under this many changed lines get a light review
 WAIT_POLL_SECONDS = 30
 QA_PATHS = ("qa/", ".github/workflows/qa")  # docs/process/qa.md: QA-owned files get a full Opus review
+QA_MAKE = re.compile(r"^[+-](?:.*(?:\bQA_|qa\.mk)|\s*qa[\w-]*\s*:)", re.M)
+SIM_PATHS = ("sim/",)  # ADR 0021 D2: QA's qa/sim/ scenarios run on this harness, so editing it weakens them
 LANE_FORM_HEADINGS = ["## Intent", "## Done contract", "## Spec coverage", "## Risk and door", "## Verification"]
 
 
@@ -68,14 +70,17 @@ def gh_list(path: str) -> list:
 
 def touches_qa(files: list[dict]) -> bool:
     """A PR that changes QA tests or tools, or what they judge against: a lane that edits specs/ can park
-    QA tests (ADR 0007 D6), so it gets the full Opus review too. Deleting lines from qa/pending.txt
+    QA tests (ADR 0007 D6), and one that edits the simulation harness changes what qa/sim/ proves
+    (ADR 0021 D2), so both get the full Opus review too. Deleting lines from qa/pending.txt
     (every lane does) does not count."""
     for f in files:
         name = f["filename"]
         if name == "qa/pending.txt" and not f.get("additions"):
             continue
-        if name.startswith(QA_PATHS) or name.startswith("specs/"):
+        if name.startswith(QA_PATHS + SIM_PATHS) or name.startswith("specs/"):
             return True
+        if name.endswith("Makefile") and QA_MAKE.search(f.get("patch") or ""):
+            return True  # ADR 0021 D4: QA_PW/QA_VITEST/QA_PREPARE or the qa.mk include decide what `make qa` runs
     return False
 
 
