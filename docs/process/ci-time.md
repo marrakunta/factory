@@ -10,16 +10,19 @@ Read when setting up a product's CI or when a thread is about to run a suite. Wh
 5. **Cache what does not change**: npm (`setup-node` cache), uv, and Playwright browsers (`~/.cache/ms-playwright`, keyed by the lockfile).
 6. **Mutation only on the changed lines** (`qa-mutation`, pull requests only): Stryker line ranges, mutmut on the touched functions. Whole files run weekly and once before G4 in `qa-mutation-full` (report only, never red). Real third-party checks (`qa-real-sc`) on a weekly schedule, on demand and when their folder changes.
 7. **Pull requests cancel superseded runs**; main never cancels.
-8. **Slow suites run in shards, not in parallel workers.** `qa-acceptance` is two runners (`--shard=k/2`), each one test at a time with its own servers; one `qa-acceptance` job reports both. Add a shard when the suite passes about 4 min per shard.
+8. **Slow suites run in shards, not in parallel workers.** `qa-acceptance` is two runners (`--shard=k/2`), each one test at a time with its own servers; one `qa-acceptance` job reports both. Add a shard when the suite passes about 4 min per shard. In a thread sandbox, where no CI runs (rule 9), a suite that mostly waits on real time may use several workers, on one condition: every test that fails there is run again alone, and only that result counts.
+9. **In a sandbox: the touched spec while building, the full suite once before merge** (the owner, 2026-12-18). QA acceptance titles carry the spec tag (`@S010-A1`), so `make qa SPEC=010` or `make qa-near` (the specs the branch changes) runs only those scenarios. The full `make qa` runs once, on the head that will be merged. Outside CI it uses four workers and re-runs the failed tests one at a time.
 
 ## In threads
 - Before pushing: lint, unit, and the e2e tests near the change (`npx playwright test --only-changed=origin/main`, or the spec file by name). CI runs the full suite once.
 - Never re-run a suite that passed when no file or dependency changed since; say so instead.
 - After a failure re-run only what failed while fixing it (e.g. `npx playwright test --last-failed`, `vitest run <file>`, `pytest -k`).
 - `next_step.py --wait` waits for CI inside one call; no polling turns.
+- Lanes and QA threads, acceptance suite: `make qa SPEC=NNN` or `make qa-near` while building, the full `make qa` once before the PR is opened or updated for merge (rule 9).
 - QA threads: run the tests being written (`--grep @S003-A4`, `--last-failed`); the full QA suite once before opening or updating the PR. Prove tests can fail in one batch: `flip_check.py a.qa.ts:42 "@S003-A1" b.qa.ts:80 "@S003-A2" ...` (one Playwright start for all).
 - A single test that needs more than about 60 s of real time says why in the PR; prefer the stand-in's clock or a short-TTL server.
 
 ## Measuring
 `gh api repos/<owner>/<product>/actions/runs?per_page=100` gives run times; the weekly weeding compares CI minutes per merged PR with the week before.
 Baseline 2026-12-14 (ADR 0007): SC Radio 378 runner-min/day, a logic push waited about 10 min (`qa-mutation` 9 min of a whole 1194-mutant file); unfold 164 min/day.
+Measured 2026-12-21, SC Radio QA acceptance in a 4-core thread sandbox (Playwright JSON reporter, `stats.duration`): 137 tests, 45.7 min of test time one at a time (sum of test durations); 12.2 min with four workers, where 14 tests failed, 12 of them only under load; their one-at-a-time re-run took 9.5 min, so about 22 min in the worst case. One spec's scenarios (`SPEC=002`, 16 tests): 32 s.

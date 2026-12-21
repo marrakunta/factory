@@ -26,3 +26,6 @@ The owner (2026-12-14 23:02 Berlin): "testing takes a long time every time, it a
 - Lost: a lane no longer fails on weak tests elsewhere in a file it touched. Caught instead by D2 (weekly and pre-G4, visible, not blocking) and by review of edited tests.
 - A lane's own spec change cannot be blocked by a QA test of the old behaviour; QA's rewrite moves off the critical path to before G4.
 - Supersedes ADR 0006 D9 only in "mutation stays on changed files" (now: changed lines).
+
+## Amendment 2026-12-21
+The owner chose on a decision card (2026-12-18): in a thread sandbox, run only the touched spec's acceptance scenarios while building and the full suite once before merge, with four Playwright workers. Measured before adopting: four workers alone make 12 of 137 timing scenarios fail under load, so failed tests are re-run one at a time and only that result counts. CI keeps one test per shard. Detail and numbers: `docs/process/ci-time.md` rules 8 and 9.
