@@ -1,6 +1,6 @@
 # ADR 0016: Fable writes specs, red-teams them before G2, and takes over a lane that failed twice
 
-- Status: Accepted
+- Status: Accepted; paused until 2026-12-28 except D3 (ADR 0020 D1)
 - Date: 2026-12-18
 - Door: two-way
 - Supersedes: ADR 0013 D1 (who writes specs; "never for implementation" now has one exception, D3); ADR 0008 D3 (a second `CHANGES` no longer goes straight to the owner); the `fleet.md` stop condition "CI 4 times"

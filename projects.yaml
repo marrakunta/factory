@@ -13,7 +13,7 @@
   local: ~/dev/sc-radio
   what: Listen to one SoundCloud track together in sync; host creates a station, listeners join by link. Railway only.
   status: active
-  current: specs 001-009 merged, 009 (particle cover) accepted 2026-12-18; spec 010 in review (#57); G4 for v1 (specs 001-007) open
+  current: specs 001-011 merged, 009 accepted 2026-12-18; G4 open for spec 011, spec 010 and v1 (specs 001-007)
 - name: phrases
   repo: marrakunta/phrases
   local: ~/dev/phrases
