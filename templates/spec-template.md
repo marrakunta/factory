@@ -33,7 +33,8 @@ One line per width: phone (< 600 px), tablet (600-899 px), desktop (≥ 900 px):
 ## 3b. Test strategy
 Short; reviewed with the spec (`factory/docs/process/qa.md`).
 - **Risks** (most costly first): R1 ... → A1, A2
-- **Levels**: per risk, the cheapest level that proves it: unit / contract / e2e / real third party (Actions) / exploratory.
+- **Levels**: per risk, the cheapest level that proves it: unit / contract / sim (virtual clock, `qa/sim/`) / e2e / real third party (Actions) / exploratory. One level per scenario; a second one needs a reason here (ADR 0021 D3).
+- **Clock**: every scenario whose proof is a statistic over time (drift, retries, back-off, expiry, rate limits, "nothing for 30 s") is `sim`; the browser keeps one short real-time scenario per behaviour. Name any browser test over 60 s and why (ADR 0021 D1).
 - **Test data**: fixtures, fakes, real data and who owns it. Every fake of an external service lists the real behaviours it imitates and the contract check that runs the same assertions against the real service (Actions).
 - **What the user perceives**: for a real integration, the signal to assert (sound plays, image shows), not only the API event.
 - **Environments**: local, CI, dev stand, real third party; what cannot be reached from where.

@@ -1,0 +1,29 @@
+# ADR 0021: Statistics over time run on a virtual clock; one level per scenario; the same QA targets in every product
+
+- Status: Accepted
+- Date: 2026-12-21
+- Door: two-way
+- Amends: ADR 0005 (QA tests may also live in `qa/sim/`), ADR 0007 (rule 9 of ci-time.md is no longer "when the suite gets slow")
+
+## Context
+The owner (2026-12-18, decision card; 2026-12-21: "yes, and build it into the factory, not only one project"): tests take too long; speed-ups must be factory decisions, not one product's. Measured on SC Radio (thread sandbox, 4 cores, `docs/process/ci-time.md` "Measuring"):
+- The QA acceptance suite: 137 browser tests, 45.7 min one at a time, 12.2 min on four workers plus a 9.5 min serial re-run of the 14 that failed under load.
+- Six tests, about a quarter of that time, are statistics over minutes of real time: S003-A9 (190 s script, two profiles), S004-A7 (two variants), S004-A8 (twelve seeks 15 s apart, 216 s), S005-A6 (30 s without a correction), S005-A8 (3 min, a seek every 30 s, 186 s). Most of the scenarios that fail under four workers are timing scenarios of this kind.
+- Four of them (S003-A9, S004-A7, S004-A8, S005-A8) are written in the spec as statements about the drift SIMULATION ("WHEN the phone-profile simulations run THEN ..."). The product already has that simulation (`sim/world.ts`: one manual clock, a seeded network, the real server core and the real `SyncEngine`), and the implementer's `sim/*.test.ts` already run the same scripts in seconds, on more seeds. QA rebuilt them in a browser in real time because QA tests could only live in `qa/acceptance/` and import only Playwright: the rule, not the need, chose the level.
+- So the same behaviour is tested twice, once cheaply by the implementer and once slowly by QA, and the slow one is the one that flakes.
+- Only SC Radio has `make qa SPEC=` and four workers (sc-radio#63); unfold and music-bio run the whole QA suite serially; a new product starts with nothing.
+
+Industry practice agrees: test time-dependent logic against an injected clock (Google SWE book ch. 13 "Test Doubles", fakes for time; Jest/Vitest fake timers; FoundationDB/TigerBeetle deterministic simulation), keep end-to-end tests few and about the wiring (the test pyramid, Fowler 2012; Google "Just say no to more end-to-end tests", 2015).
+
+## Decisions
+- **D1. A scenario whose proof is a statistic over time is asserted on a virtual clock.** Drift over minutes, counts of corrections or retries per window, back-off, expiry, rate limits, "nothing happens for 30 s": the spec's §3b names the level `sim` for it, and QA tests it on the product's simulation harness with a manual clock and seeded randomness, on several seeds. The browser keeps ONE real-time scenario per behaviour, as short as the behaviour allows (normally under 60 s), proving that the real page is wired to the logic the simulation proved. A browser test over 60 s needs a reason in §3b.
+- **D2. QA owns `qa/sim/`.** QA's virtual-clock scenarios live in `qa/sim/<area>.sim.ts`, run by vitest with QA's own config (`qa/vitest.qa.config.ts`), and carry the same `@S004-A8` tags; `trace.py` counts them like browser tests and `guard.py` treats them as QA tests (only QA PRs write them). They may import `vitest`, `node:*`, `qa/` helpers, `shared/` and the product's harness `sim/`, never `web/` or `server/` directly. The harness is product code, so a weaker harness could make QA's scenarios pass: a PR that edits `sim/` gets the full Opus review (`next_step.py`), like one that edits `qa/` or `specs/`. A product without a harness builds one in the lane that first needs a `sim` scenario (spec task, reviewed like any code).
+- **D3. One level per scenario.** A scenario is proved at the cheapest level that can prove it; a second level needs a reason in §3b (e.g. "browser: the warning text appears"). When QA finds the same scenario at two levels without a reason, it removes the slower one in its next PR and says so. The implementer's own unit and simulation tests are theirs and stay; QA does not repeat them in the browser, it proves the spec's numbers once, in `qa/sim/`.
+- **D4. Every product has the same QA targets from day one.** `templates/qa/qa.mk` (QA-owned, copied by `bootstrap_product.sh`, included by the product Makefile) gives `make qa`, `make qa SPEC=NNN`, `make qa-near`, `make qa-sim`, four browser workers outside CI with a one-at-a-time re-run of what failed under load, and `make qa PW_WORKERS=1` for the CI condition. Existing products switch to it in their next QA or tooling PR; the product sets `QA_PREPARE`, `QA_PW`, `QA_VITEST` before the include where its layout differs (unfold: `app/` build, `qa/node_modules`).
+- **D5. Briefs print the commands.** `brief.py lane` and `brief.py qa` end with the exact test commands for the spec (`make qa SPEC=NNN` while building, the full `make qa` once on the head that will be merged), so no thread has to find rule 9.
+
+## Consequences
+- SC Radio, estimate (not measured): the six real-time tests leave the browser suite (about 11 min of serial test time, and most of the load failures); their `qa/sim/` versions take seconds. The full QA run on four workers drops from 12-22 min to about 8 min, and the serial re-run shrinks with the flaky set. Measured again after the rewrite, in ci-time.md.
+- QA reads one product folder it did not before (`sim/`), so QA is less black-box there; the full review of `sim/` edits and the spec's numbers in the scenario keep it honest.
+- Specs 003, 004 and 005 of SC Radio get a §3b that names `sim` for S003-A9, S004-A7, S004-A8, S005-A8 and a short browser scenario for S005-A6 (spec PR, reviewed as a spec); then a QA PR moves the tests. Not before sc-radio's open lane on the same files merges.
+- unfold and music-bio adopt `qa.mk` when they are active again (paused since 2026-12-21); nothing to do for phrases (native, no Playwright suite).

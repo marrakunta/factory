@@ -3,7 +3,8 @@
 
 A QA test names the scenario it proves with a tag in its title: `@S001-A16` (spec 001,
 scenario A16). Only the title string of a `test(` / `it(` call counts (not comments, not
-skipped or fixme tests), and only files under qa/acceptance/: tests the implementer wrote do not.
+skipped or fixme tests), and only files under qa/acceptance/ (browser) and qa/sim/ (the product's
+simulation on a virtual clock, factory ADR 0021): tests the implementer wrote do not.
 A scenario listed in qa/pending.txt has a QA test that does not run yet (its lane is not
 merged). Retired scenarios (marked `deprecated` or `retired`) are skipped.
 
@@ -42,10 +43,17 @@ def scenarios(root: Path) -> dict[str, str]:
     return out
 
 
+QA_DIRS = ("acceptance", "sim")
+
+
+def qa_files(root: Path) -> list[Path]:
+    return [f for d in QA_DIRS for f in sorted((root / "qa" / d).rglob("*.ts"))]
+
+
 def qa_tags(root: Path) -> dict[str, list[str]]:
     """{'S001-A16': ['qa/acceptance/sync.qa.ts']} from QA-owned test files."""
     out: dict[str, list[str]] = {}
-    for f in sorted((root / "qa" / "acceptance").rglob("*.ts")):
+    for f in qa_files(root):
         titles = [t for mod, _, t in TEST_TITLE.findall(f.read_text()) if mod not in ("skip", "fixme", "todo")]
         for num, sid in TAG.findall("\n".join(titles)):
             out.setdefault(f"S{num}-{sid}", [])
@@ -72,7 +80,7 @@ def known_bugs(root: Path) -> list[str]:
 
 def all_titles(root: Path) -> str:
     out = []
-    for f in sorted((root / "qa" / "acceptance").rglob("*.ts")):
+    for f in qa_files(root):
         out += [t for mod, _, t in TEST_TITLE.findall(f.read_text()) if mod not in ("skip", "fixme", "todo")]
     return "\n".join(out)
 

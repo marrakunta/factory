@@ -52,6 +52,15 @@ class TraceTest(unittest.TestCase):
         self.assertEqual({r["id"]: r["state"] for r in rows},
                          {"S001-A1": "missing", "S001-A2": "live", "S001-A10b": "missing"})
 
+    def test_sim_tests_count_as_live(self):
+        d = self.tree('test("@S001-A1 x", () => {})')
+        (d / "qa" / "sim").mkdir()
+        (d / "qa" / "sim" / "drift.sim.ts").write_text('it("@S001-A2 p95 under 400 ms (seeds 1-4)", () => {})')
+        rows, errors = trace.report(d, None)
+        self.assertEqual(errors, [])
+        self.assertEqual({r["id"]: r["state"] for r in rows}["S001-A2"], "live")
+        self.assertIn("qa/sim/drift.sim.ts", trace.qa_tags(d)["S001-A2"])
+
     def test_unknown_tag_and_orphan_pending_are_errors(self):
         d = self.tree('test("@S001-A3 retired", () => {})', "S001-A2\n")
         _, errors = trace.report(d, None)
@@ -160,6 +169,24 @@ class GuardTest(unittest.TestCase):
         (d / "qa" / "acceptance" / "bad.qa.ts").write_text(
             'import { SyncEngine } from "../../web/src/sync/SyncEngine.js";\nconst m = await import("../../server/src/hub.js");\n')
         self.assertEqual(len(guard.import_problems(d)), 2)
+
+    def test_sim_scenarios_are_qa_tests_with_their_own_imports(self):
+        self.assertEqual(guard.zone("qa/sim/drift.sim.ts"), "tests")
+        self.assertEqual(len(guard.problems(["qa/sim/drift.sim.ts"], {"risk:low"}, True)), 1)
+        self.assertEqual(guard.problems(["qa/sim/drift.sim.ts"], {"qa"}, True), [])
+        d = Path(tempfile.mkdtemp())
+        (d / "qa" / "sim").mkdir(parents=True)
+        (d / "qa" / "sim" / "ok.sim.ts").write_text(
+            'import { describe, expect, it } from "vitest";\nimport { World } from "../../sim/world.js";\n'
+            'import type { Snapshot } from "../../shared/protocol.js";\nimport { seeds } from "./seeds.js";\n')
+        self.assertEqual(guard.import_problems(d), [])
+        (d / "qa" / "sim" / "bad.sim.ts").write_text(
+            'import { SyncEngine } from "../../web/src/sync/SyncEngine.js";\nimport { test } from "@playwright/test";\n')
+        self.assertEqual(len(guard.import_problems(d)), 2)
+        # A browser test still may not import the harness.
+        (d / "qa" / "acceptance").mkdir(parents=True)
+        (d / "qa" / "acceptance" / "a.qa.ts").write_text('import { World } from "../../sim/world.js";\n')
+        self.assertEqual(len(guard.import_problems(d)), 3)
 
     def test_stryker_disable_is_refused_outside_qa(self):
         self.assertEqual(len(guard.disable_problems([("web/src/a.ts", "// Stryker disable all"), ("qa/README.md", "Stryker disable")])), 1)
@@ -273,6 +300,7 @@ class BootstrapSeedsQaTest(unittest.TestCase):
             subprocess.run(["bash", str(ROOT / "scripts" / "bootstrap_product.sh"), str(dest), "p"],
                            check=True, capture_output=True)
             for f in ["qa/tools/guard.py", "qa/tools/trace.py", "qa/mutation.json", "qa/pending.txt",
+                      "qa/qa.mk", "qa/vitest.qa.config.ts", "qa/sim/README.md",
                       ".github/workflows/qa.yml", ".github/workflows/qa-guard.yml",
                       ".github/workflows/qa-mutation-full.yml"]:
                 self.assertTrue((dest / f).exists(), f)

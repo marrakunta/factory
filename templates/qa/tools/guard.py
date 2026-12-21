@@ -6,8 +6,8 @@ cannot weaken the guard that judges it. Labels are claims by the PR author, not 
 only choose which narrow set of files a PR may touch, and the reviewer checks the file list.
 
 Zones:
-  tests    qa/acceptance/**/*.ts     written only by QA PRs (label `qa`), or by the QA thread inside a
-                                     small-path PR (label `tweak`, factory ADR 0014 D1): there every commit
+  tests    qa/acceptance/**/*.ts,    written only by QA PRs (label `qa`), or by the QA thread inside a
+           qa/sim/**/*.ts            small-path PR (label `tweak`, factory ADR 0014 D1): there every commit
                                      that touches a test touches nothing outside qa/acceptance/. The guard
                                      cannot tell whose commit that is: the reviewer reads the tests diff
   pending  qa/pending.txt            QA PRs add or remove lines; any other PR may delete lines (or add
@@ -20,7 +20,8 @@ Zones:
                                      that must pass (ADR 0008)
   tools    other qa/**, .github/workflows/qa*   only `qa-tooling` PRs, never together with tests
 Every PR, whatever its labels:
-  - files under qa/acceptance/ import only @playwright/test, node:*, qa/ helpers and shared/;
+  - files under qa/acceptance/ import only @playwright/test, node:*, qa/ helpers and shared/; files under
+    qa/sim/ (scenarios on the virtual clock, factory ADR 0021) only vitest, node:*, qa/ helpers, shared/ and sim/;
   - no added `test.fail` in qa/acceptance/: a known bug is `@bugN` + qa/known-bugs.txt, so its fix is one PR;
   - no added line of code (.ts/.tsx/.js/.mjs/.cjs/.py) outside qa/ hides code from mutation testing or lets test code detect a mutant: `Stryker disable`,
     a `pragma:` comment with `no mutate` (mutmut reads it anywhere in the comment), MUTANT_UNDER_TEST, __mutmut, __stryker__, STRYKER_.
@@ -34,11 +35,15 @@ import sys
 from pathlib import Path
 
 TESTS = "qa/acceptance/"
+SIM = "qa/sim/"  # QA's scenarios on the product's virtual clock (factory ADR 0021): same zone as tests
 PENDING = "qa/pending.txt"
 KNOWN = "qa/known-bugs.txt"
 TOOLS = ("qa/", ".github/workflows/qa")
 IMPORT = re.compile(r"""(?:^|\n)\s*(?:import|export)\b[^;'"]*?from\s*["']([^"']+)["']|\bimport\(\s*["']([^"']+)["']\s*\)|\brequire\(\s*["']([^"']+)["']\s*\)""")
 ALLOWED_IMPORT = re.compile(r"^(@playwright/test$|node:|\./|\.\./(?!\.\./)|\.\./\.\./shared/)")
+# qa/sim/ drives the product's simulation harness (sim/, its changes get the full review) on a virtual
+# clock with vitest; it still may not reach into web/ or server/ directly.
+ALLOWED_SIM_IMPORT = re.compile(r"^(vitest$|node:|\./|\.\./(?!\.\./)|\.\./\.\./shared/|\.\./\.\./sim/)")
 
 
 def git(*args: str) -> str:
@@ -64,7 +69,7 @@ def added_lines(base: str, path: str | None = None) -> list[tuple[str, str]]:
 
 
 def zone(f: str) -> str:
-    if f.startswith(TESTS) and f.endswith(".ts"):
+    if f.startswith((TESTS, SIM)) and f.endswith(".ts"):
         return "tests"
     if f == PENDING:
         return "pending"
@@ -81,7 +86,7 @@ def problems(files: list[str], labels: set[str], pending_only_deleted: bool) -> 
         z = zone(f)
         if "qa" in labels:  # the QA thread: tests and pending only
             if z in ("product", "tools"):
-                out.append(f"QA PR changes {f}: QA PRs change only qa/acceptance/, qa/pending.txt and qa/known-bugs.txt")
+                out.append(f"QA PR changes {f}: QA PRs change only qa/acceptance/, qa/sim/, qa/pending.txt and qa/known-bugs.txt")
         elif z == "tests" and "tweak" in labels:
             continue  # the small path: QA commits ride in the lane's PR; mixed_commits() checks they stay separate
         elif z == "tests":
@@ -191,11 +196,13 @@ def flip_problems(files: list[str], root: Path) -> list[str]:
 
 def import_problems(root: Path) -> list[str]:
     out = []
-    for f in sorted((root / TESTS).rglob("*.ts")):
-        for m in IMPORT.finditer(f.read_text()):
-            spec = next(g for g in m.groups() if g)
-            if not ALLOWED_IMPORT.search(spec):
-                out.append(f"{f.relative_to(root)} imports {spec}: QA tests are black-box (only @playwright/test, node:*, qa/ helpers, shared/)")
+    for folder, allowed, what in ((TESTS, ALLOWED_IMPORT, "@playwright/test, node:*, qa/ helpers, shared/"),
+                                  (SIM, ALLOWED_SIM_IMPORT, "vitest, node:*, qa/ helpers, shared/, sim/")):
+        for f in sorted((root / folder).rglob("*.ts")):
+            for m in IMPORT.finditer(f.read_text()):
+                spec = next(g for g in m.groups() if g)
+                if not allowed.search(spec):
+                    out.append(f"{f.relative_to(root)} imports {spec}: QA tests are black-box (only {what})")
     return out
 
 

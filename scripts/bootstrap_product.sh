@@ -21,11 +21,12 @@ mkdir -p "$dest/.claude/hooks"
 cp "$t/.claude/settings.json" "$dest/.claude/"
 cp "$t/.claude/hooks/"*.py "$dest/.claude/hooks/"
 # Independent QA (docs/process/qa.md): every product gets the same tooling and guard workflows.
-# Left to fill by hand: {{START_COMMAND}}/{{HEALTH_PATH}} in qa/playwright.qa.config.ts, the globs in qa/mutation.json.
+# Left to fill by hand: {{START_COMMAND}}/{{HEALTH_PATH}} in qa/playwright.qa.config.ts, the globs in qa/mutation.json,
+# and `include qa/qa.mk` in the product Makefile (the same QA targets everywhere, ADR 0021 D4).
 mkdir -p "$dest/.github/workflows"
 cp -R "$t/qa" "$dest/qa"
 for f in qa.yml qa-guard.yml qa-mutation-full.yml; do sed -e 's/{{WORKDIR}}/./g' "$t/github/workflows/$f" > "$dest/.github/workflows/$f"; done
 for f in CLAUDE.md PRODUCT.md REPORT.md; do
   sed -e "s/{{NAME}}/$name/g" -e "s/{{ONE_LINE_DESCRIPTION}}/$desc/g" "$t/$f" > "$dest/$f"
 done
-echo "created $name in $dest; add it to projects.yaml; fill the {{...}} marks in qa/ (docs/process/new-product.md step 5)"
+echo "created $name in $dest; add it to projects.yaml; fill the {{...}} marks in qa/ and add `include qa/qa.mk` to the Makefile (docs/process/new-product.md step 5)"
