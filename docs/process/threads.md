@@ -3,6 +3,8 @@
 Read when starting or briefing a thread, before asking the owner anything, and before any work on the owner's computer. ADR 0013.
 
 ## Models (D1)
+**Fable paused until 2026-12-28** (owner, ADR 0020 D1): every Fable row below runs on Opus (`claude-opus-5-5`) until then, except the takeover of a lane that failed twice on Opus.
+
 | Work | Model |
 |---|---|
 | Implementer lanes, process PRs | Opus (`claude-opus-5-5`) |
@@ -64,12 +66,14 @@ Fable draws from the same weekly all-models limit as Opus and Sonnet and uses it
 - Third-party code without a licence that allows reuse stays in the local study only: never committed, published or copied into a product.
 
 ## Work on the owner's computer (D5)
+- Cloud threads are the default (ADR 0020 D4). The owner's computer only for iOS builds, Ableton work, creating repositories and steps that need the full guard hooks.
 - Remote Control or folder access only; one session edits a folder at a time (a running device session also acts on thread messages, so the cloud thread does not edit the same files in parallel).
 - Audio: test with sound muted or a fake player; never press Play in a check. Stop any transport (Live, a player) you started and watch the levels.
 - Close every browser tab, Browser-pane tab and headless instance you opened before the step ends. Never leave sound playing. If something keeps playing, silence it first (for a Vite page, touching a source file reloads every tab), then report.
 - Leave a backup of a folder before a large edit and say where it is.
 
 ## Keep the factory repo current (D8)
+- **Until 2026-12-28** (owner, ADR 0020 D2): factory PRs only for broken things or to record a rule the owner already decided; no new process threads or audits; open tails close first.
 - Any process rule change, from the project instructions, an owner's decision or a lesson saved to project memory, gets a factory PR the same day: `fleet.md`, the `docs/process/` file for its step, and an ADR when it decides something.
 - A daily scheduled thread (`skills/sync.md`, weekdays 17:36 Berlin, Sonnet) compares the instructions and memory with the repo and opens one PR for any drift. The Monday weeding (`skills/weed.md`) stays.
 - Tails, weekly numbers, the failure list and the memory size limit: `docs/process/pulse.md` (ADR 0014).
