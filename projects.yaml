@@ -1,10 +1,13 @@
 # Products the factory runs. The orchestrator keeps this current.
+# Focus since 2026-12-21 (the owner): sc-radio and the Ableton lab work stay active, the other products are
+# paused; the free capacity goes to one commercial bet at a time (docs/process/bets.md). Ableton work runs in
+# lab mode (docs/process/threads.md) and has no row here.
 - name: unfold
   repo: marrakunta/unfold
   local: ~/dev/unfold
   what: Single-window chat where any phrase can be peeked or dived into, built as a UX playground.
-  status: active              # setup | active | paused | done
-  current: specs 001-004 done (G4 for 003+004 accepted 2026-12-14); next spec not chosen yet
+  status: paused              # setup | active | paused | done
+  current: paused 2026-12-21 (the owner: focus on sc-radio, Ableton and commercial bets); specs 001-004 done; bug-fix PR #60 stays open until the product resumes
 - name: sc-radio
   repo: marrakunta/sc-radio
   local: ~/dev/sc-radio
@@ -15,14 +18,14 @@
   repo: marrakunta/phrases
   local: ~/dev/phrases
   what: Native iPhone app; one tap saves an English phrase just heard or said into flashcards.
-  status: active
-  current: spec 001 lanes T1-T4 merged; iOS build fix in review (#15), then a first device build
+  status: paused
+  current: paused 2026-12-21 (the owner: focus on sc-radio, Ableton and commercial bets); spec 001 lanes T1-T4 merged; iOS build fix (#15) and the first device build wait
 - name: music-bio
   repo: marrakunta/music-bio
   local: ~/dev/music-bio
   what: Music autobiography: life in songs by chapters with YouTube, stories and photos, shared as one link. Web (phone and desktop), Railway.
-  status: active
-  current: spec 001 accepted at G4 2026-12-21 (QA 27/27, report in project files music-bio/QA-001); next spec not started
+  status: paused
+  current: paused 2026-12-21 (the owner: focus on sc-radio, Ableton and commercial bets); spec 001 accepted at G4 2026-12-21; next spec not started
 - name: ventures-dashboard
   repo: marrakunta/ventures-dashboard
   local: ~/dev/ventures-dashboard
