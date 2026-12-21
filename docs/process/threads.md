@@ -59,6 +59,7 @@ Fable draws from the same weekly all-models limit as Opus and Sonnet and uses it
 
 ## Lab mode (D4)
 - Local prototypes and studies (artifacts, a folder on the owner's computer, a Design canvas) need no spec, lanes or gates. They never push to a product repo or deploy.
+- A commercial bet (an idea card turned into a clickable demo for buyers) is lab work with its own rules and its own throwaway stand: `docs/process/bets.md`.
 - Anything from a lab that enters a product goes through a spec first (example: SC Radio spec 009, from a local particle study), written in our own code.
 - Third-party code without a licence that allows reuse stays in the local study only: never committed, published or copied into a product.
 

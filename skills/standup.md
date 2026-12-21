@@ -11,6 +11,7 @@ Run on Sonnet in a fresh thread, weekdays at 08:44 Berlin. Read-only towards pro
    - Every unresolved thread of the project (`list_threads`, all pages) and every open PR (`list_prs`).
    - `python scripts/pulse.py` for the `TAIL` lines (old PRs, friction issues); each tail ends as act / remind / close (`docs/process/pulse.md`).
    - For each thread not in state `done`: its last 3 messages, enough to say what it waits on.
+   - The live bet, if any (`docs/process/bets.md`): its thread and deadline. Products with `status: paused` in `projects.yaml` are not tails.
    - Scheduled tasks and reminders (`list_triggers`, include one-shots), the top of each product's `REPORT.md` ("Needs you"), and dated tails in the project memory (for example "re-enable on Jan 1").
 2. **Sort each open thread into one bucket.**
    - **Owner decides**: a card is open, or the thread asked him something in text, or a PR waits for his gate.
