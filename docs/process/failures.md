@@ -13,3 +13,4 @@ One line per failure; see `docs/process/pulse.md`. Status: **checked** (a script
 | 2026-12-18 | A G4 answered "not yet" hung while new specs were built on top | G4 card with reasons, next-day reminder (`docs/process/gates.md`); `scripts/pulse.py` shows its open PRs after a day | rule |
 | 2026-12-18 | The repo lagged behind practice | Daily sync (`skills/sync.md`) | checked |
 | 2026-12-18 | PRs stayed open for days with no owner action | `scripts/pulse.py` `TAIL` lines in the daily sync | checked |
+| 2026-12-21 | Scheduled tasks ran on the default model, not Sonnet: their prompts ask for `switch_model`, which acts only on the owner's own words, and no task has a model set | None possible: a task uses the project's model, `update_trigger` refuses a model (owner said yes to Sonnet 2026-12-21, still refused). Mitigation: keep scheduled runs short (`docs/process/threads.md`) | rule |
