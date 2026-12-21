@@ -60,6 +60,8 @@ class TraceTest(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertEqual({r["id"]: r["state"] for r in rows}["S001-A2"], "live")
         self.assertIn("qa/sim/drift.sim.ts", trace.qa_tags(d)["S001-A2"])
+        (d / "qa" / "sim" / "drift.sim.ts").write_text('it.fails("@S001-A2 expected to fail", () => {})')
+        self.assertNotIn("S001-A2", trace.qa_tags(d))
 
     def test_unknown_tag_and_orphan_pending_are_errors(self):
         d = self.tree('test("@S001-A3 retired", () => {})', "S001-A2\n")
@@ -187,6 +189,11 @@ class GuardTest(unittest.TestCase):
         (d / "qa" / "acceptance").mkdir(parents=True)
         (d / "qa" / "acceptance" / "a.qa.ts").write_text('import { World } from "../../sim/world.js";\n')
         self.assertEqual(len(guard.import_problems(d)), 3)
+        # `..` is resolved before the folder check.
+        (d / "qa" / "sim" / "sneaky.sim.ts").write_text(
+            'import { a } from "../../sim/../server/src/hub.js";\nimport { b } from "./../../server/src/hub.js";\n')
+        self.assertEqual(len(guard.import_problems(d)), 5)
+        self.assertEqual(len(guard.fail_mark_problems([("qa/sim/a.sim.ts", 'it.fails("@S001-A1 x", () => {})')])), 1)
 
     def test_stryker_disable_is_refused_outside_qa(self):
         self.assertEqual(len(guard.disable_problems([("web/src/a.ts", "// Stryker disable all"), ("qa/README.md", "Stryker disable")])), 1)

@@ -29,4 +29,4 @@ for f in qa.yml qa-guard.yml qa-mutation-full.yml; do sed -e 's/{{WORKDIR}}/./g'
 for f in CLAUDE.md PRODUCT.md REPORT.md; do
   sed -e "s/{{NAME}}/$name/g" -e "s/{{ONE_LINE_DESCRIPTION}}/$desc/g" "$t/$f" > "$dest/$f"
 done
-echo "created $name in $dest; add it to projects.yaml; fill the {{...}} marks in qa/ and add `include qa/qa.mk` to the Makefile (docs/process/new-product.md step 5)"
+echo "created $name in $dest; add it to projects.yaml; fill the {{...}} marks in qa/ and add 'include qa/qa.mk' to the Makefile (docs/process/new-product.md step 5)"

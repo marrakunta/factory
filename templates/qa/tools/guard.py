@@ -22,13 +22,14 @@ Zones:
 Every PR, whatever its labels:
   - files under qa/acceptance/ import only @playwright/test, node:*, qa/ helpers and shared/; files under
     qa/sim/ (scenarios on the virtual clock, factory ADR 0021) only vitest, node:*, qa/ helpers, shared/ and sim/;
-  - no added `test.fail` in qa/acceptance/: a known bug is `@bugN` + qa/known-bugs.txt, so its fix is one PR;
+  - no added `test.fail` / `it.fails` in qa/acceptance/ or qa/sim/: a known bug is `@bugN` + qa/known-bugs.txt, so its fix is one PR;
   - no added line of code (.ts/.tsx/.js/.mjs/.cjs/.py) outside qa/ hides code from mutation testing or lets test code detect a mutant: `Stryker disable`,
     a `pragma:` comment with `no mutate` (mutmut reads it anywhere in the comment), MUTANT_UNDER_TEST, __mutmut, __stryker__, STRYKER_.
 
 Usage (from the PR checkout): python3 <base copy>/guard.py --base origin/main --labels "risk:low,qa"
 """
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -180,18 +181,27 @@ def known_bug_additions(added: list[str]) -> list[str]:
             for ln in added if ln.split("#")[0].strip()]
 
 
-FAIL_MARK = re.compile(r"\btest\.fail\b")
+FAIL_MARK = re.compile(r"\b(?:test|it)\.fails?\b")
 
 
 def fail_mark_problems(lines: list[tuple[str, str]]) -> list[str]:
     return [f"{f} adds `test.fail`: tag the test @bug<N> and list N in {KNOWN} instead, so the fix PR needs no QA PR (ADR 0008)"
-            for f, ln in lines if f.startswith(TESTS) and FAIL_MARK.search(ln)]
+            for f, ln in lines if f.startswith((TESTS, SIM)) and FAIL_MARK.search(ln)]
 
 
 def flip_problems(files: list[str], root: Path) -> list[str]:
     """flip_check.py works on a throwaway *.flip.qa.ts copy; one in the tree means a flip was left behind."""
     return [f"{f} is a flip_check.py copy: delete it (flips never get committed)"
             for f in files if f.endswith(".flip.qa.ts") and (root / f).exists()]
+
+
+def relative_inside(root: Path, f: Path, spec: str, sim: bool) -> bool:
+    """A relative import must land in qa/ or shared/ (and sim/ from qa/sim/) after `..` is resolved:
+    `../../sim/../server/x` passes the prefix check but is server code."""
+    if not spec.startswith("."):
+        return True
+    target = os.path.relpath(os.path.normpath(os.path.join(f.parent, spec)), root).replace(os.sep, "/")
+    return target.startswith(("qa/", "shared/") + (("sim/",) if sim else ()))
 
 
 def import_problems(root: Path) -> list[str]:
@@ -201,7 +211,7 @@ def import_problems(root: Path) -> list[str]:
         for f in sorted((root / folder).rglob("*.ts")):
             for m in IMPORT.finditer(f.read_text()):
                 spec = next(g for g in m.groups() if g)
-                if not allowed.search(spec):
+                if not allowed.search(spec) or not relative_inside(root, f, spec, folder == SIM):
                     out.append(f"{f.relative_to(root)} imports {spec}: QA tests are black-box (only {what})")
     return out
 

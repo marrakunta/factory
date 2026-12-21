@@ -18,7 +18,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-TEST_FILE = re.compile(r"(\.test\.tsx?|\.spec\.tsx?|\.qa\.ts|\.stand\.ts)$")
+TEST_FILE = re.compile(r"(\.test\.tsx?|\.spec\.tsx?|\.qa\.ts|\.sim\.ts|\.stand\.ts)$")
 START = re.compile(r"\b(it|test)(\.(only|skip|fixme|todo|fails|concurrent))?\s*\(")
 ASSERT = re.compile(r"\b(expect(\.soft|\.poll)?\s*\(|assert(\.\w+)?\s*\(|toHaveScreenshot)")
 SNAP = re.compile(r"\.(toMatchSnapshot|toMatchInlineSnapshot|toMatchFileSnapshot|toHaveScreenshot)\(")

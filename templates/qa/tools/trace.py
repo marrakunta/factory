@@ -44,6 +44,7 @@ def scenarios(root: Path) -> dict[str, str]:
 
 
 QA_DIRS = ("acceptance", "sim")
+NOT_RUNNING = ("skip", "fixme", "todo", "fail", "fails")  # an expected failure proves nothing about the scenario
 
 
 def qa_files(root: Path) -> list[Path]:
@@ -54,7 +55,7 @@ def qa_tags(root: Path) -> dict[str, list[str]]:
     """{'S001-A16': ['qa/acceptance/sync.qa.ts']} from QA-owned test files."""
     out: dict[str, list[str]] = {}
     for f in qa_files(root):
-        titles = [t for mod, _, t in TEST_TITLE.findall(f.read_text()) if mod not in ("skip", "fixme", "todo")]
+        titles = [t for mod, _, t in TEST_TITLE.findall(f.read_text()) if mod not in NOT_RUNNING]
         for num, sid in TAG.findall("\n".join(titles)):
             out.setdefault(f"S{num}-{sid}", [])
             rel = str(f.relative_to(root))
@@ -81,7 +82,7 @@ def known_bugs(root: Path) -> list[str]:
 def all_titles(root: Path) -> str:
     out = []
     for f in qa_files(root):
-        out += [t for mod, _, t in TEST_TITLE.findall(f.read_text()) if mod not in ("skip", "fixme", "todo")]
+        out += [t for mod, _, t in TEST_TITLE.findall(f.read_text()) if mod not in NOT_RUNNING]
     return "\n".join(out)
 
 

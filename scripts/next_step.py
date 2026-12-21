@@ -40,6 +40,7 @@ END_OF_SPEC_LABEL = "review:end-of-spec"  # ADR 0006 D5: experiment, one spec at
 LIGHT_REVIEW_MAX_LINES = 400  # risk:low PRs at or under this many changed lines get a light review
 WAIT_POLL_SECONDS = 30
 QA_PATHS = ("qa/", ".github/workflows/qa")  # docs/process/qa.md: QA-owned files get a full Opus review
+QA_MAKE = re.compile(r"^[+-](?:.*(?:\bQA_|qa\.mk)|\s*qa[\w-]*\s*:)", re.M)
 SIM_PATHS = ("sim/",)  # ADR 0021 D2: QA's qa/sim/ scenarios run on this harness, so editing it weakens them
 LANE_FORM_HEADINGS = ["## Intent", "## Done contract", "## Spec coverage", "## Risk and door", "## Verification"]
 
@@ -78,6 +79,8 @@ def touches_qa(files: list[dict]) -> bool:
             continue
         if name.startswith(QA_PATHS + SIM_PATHS) or name.startswith("specs/"):
             return True
+        if name.endswith("Makefile") and QA_MAKE.search(f.get("patch") or ""):
+            return True  # ADR 0021 D4: QA_PW/QA_VITEST/QA_PREPARE or the qa.mk include decide what `make qa` runs
     return False
 
 
