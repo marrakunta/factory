@@ -353,6 +353,10 @@ class Fleet(unittest.TestCase):
 class Pulse(unittest.TestCase):
     NOW = pulse.ts("2026-12-18T12:00:00Z")
 
+    def test_repos_from_yaml_skips_paused(self):
+        text = "- name: a\n  repo: o/a\n  status: active\n- name: b\n  repo: o/b\n  status: paused   # note\n"
+        self.assertEqual(pulse.repos_from_yaml(text), ["o/a"])
+
     def test_repos_from_yaml(self):
         text = "- name: a\n  repo: o/a\n  local: ~/dev/a\n- name: b\n  repo: o/b-c\n"
         self.assertEqual(pulse.repos_from_yaml(text), ["o/a", "o/b-c"])

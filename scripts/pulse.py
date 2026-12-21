@@ -27,8 +27,13 @@ SELF_REPO = "marrakunta/factory"
 
 
 def repos_from_yaml(text: str) -> list[str]:
-    """Product repos named in projects.yaml (`repo: owner/name` lines); no YAML parser needed."""
-    return re.findall(r"^\s*repo:\s*([\w.-]+/[\w.-]+)\s*$", text, flags=re.M)
+    """Product repos named in projects.yaml (`repo: owner/name` lines); no YAML parser needed.
+
+    Rows with `status: paused` are skipped: their open PRs wait by design and are not tails.
+    """
+    rows = re.split(r"^(?=- name:)", text, flags=re.M)
+    live = "".join(r for r in rows if not re.search(r"^\s*status:\s*paused\b", r, flags=re.M))
+    return re.findall(r"^\s*repo:\s*([\w.-]+/[\w.-]+)\s*$", live, flags=re.M)
 
 
 def ts(iso: str) -> float:
