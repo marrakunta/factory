@@ -8,7 +8,7 @@ Read when a step is blocked, or before planning work that needs GitHub, Railway 
 - **Cannot pass a gate to another thread:** a tap on a coordinator card is not attachable as the owner's approval. Gate cards are posted by the thread that merges (`docs/process/gates.md`).
 
 ## Threads (lanes, reviews, process work)
-- **Repos:** every repo in the project settings (factory, unfold, sc-radio, ventures) is cloned at start, via the Claude GitHub App. A thread pushes only its own `claude/...` branch.
+- **Repos:** every repo in the project settings (factory, the products being built, `bets`, the Ableton lab; not `ventures` or `design`) is cloned at start, via the Claude GitHub App. A thread pushes only its own `claude/...` branch.
 - **`gh`: REST only** (`gh api`). GraphQL and `gh pr`/`gh issue` are refused. Draft/ready, review threads and auto-merge go through `gh api repos/<o>/<r>/pulls/<n>/ccr/...`.
 - **Merging a PR works** (`PUT .../merge`). **Pushing main directly is blocked** by auto mode, so every change, status files included, goes through a PR.
 - **Blocked GitHub paths:** deleting branches (`git/refs` DELETE → 403), deployments, environments, Actions variables and secrets. Check runs and commit statuses are readable.
