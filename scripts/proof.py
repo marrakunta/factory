@@ -27,10 +27,12 @@ CLAIMS = {"done": "merged", "in flight": "open", "needs you": "open"}
 
 
 def deploy_status(statuses: list[dict]) -> dict | None:
-    """The stand's deploy status among a commit's statuses: Railway posts `<project> - <service>`."""
-    by_url = [st for st in statuses if "railway" in (st.get("target_url") or "")]
-    by_name = [st for st in statuses if " - " in (st.get("context") or "")]
-    return (by_url or by_name or [None])[0]
+    """The stand's deploy status among a commit's statuses: only Railway's (its target_url is railway.com).
+    A context name like `ci - lint` is not a stand, so names alone never count."""
+    for st in statuses:
+        if re.match(r"https://(?:[\w-]+\.)?railway\.(?:com|app)/", st.get("target_url") or ""):
+            return st
+    return None
 
 
 def pr_proof(pr: dict, statuses: list[dict] | None) -> tuple[bool, str]:
@@ -46,6 +48,8 @@ def pr_proof(pr: dict, statuses: list[dict] | None) -> tuple[bool, str]:
         return True, f"PROOF  {line}; no stand deploy status on that commit (no stand, or a later commit carries it)"
     if st.get("state") == "success":
         return True, f"PROOF  {line}; stand: {st.get('context')} success for {sha}"
+    if st.get("state") in ("failure", "error"):
+        return False, f"NO PROOF  {line}, but stand: {st.get('context')} {st.get('state')}: deploy FAILED, the stand kept the old version"
     return False, f"NO PROOF  {line}, but stand: {st.get('context')} {st.get('state')}: not live yet"
 
 

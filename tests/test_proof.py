@@ -41,7 +41,19 @@ class ProofTest(unittest.TestCase):
         st = dict(RAILWAY, state="failure")
         ok, line = proof.pr_proof({"number": 3, "merged_at": "2026-12-21T10:00:00Z", "merge_commit_sha": "abc"}, [st])
         self.assertFalse(ok)
-        self.assertIn("not live", line)
+        self.assertIn("deploy FAILED", line)
+        ok, line = proof.pr_proof({"number": 3, "merged_at": "2026-12-21T10:00:00Z", "merge_commit_sha": "abc"},
+                                  [dict(RAILWAY, state="pending")])
+        self.assertFalse(ok)
+        self.assertIn("not live yet", line)
+
+    def test_ci_status_with_dash_is_not_a_stand(self):
+        ci = {"context": "ci - lint", "state": "failure", "target_url": "https://github.com/o/r/actions/runs/1"}
+        self.assertIsNone(proof.deploy_status([ci]))
+        ok, line = proof.pr_proof({"number": 3, "merged_at": "2026-12-21T10:00:00Z", "merge_commit_sha": "abc"}, [ci])
+        self.assertTrue(ok)
+        self.assertIn("no stand deploy status", line)
+        self.assertEqual(proof.deploy_status([ci, RAILWAY]), RAILWAY)
 
     def test_report_drift_catches_closed_pr_in_flight(self):
         states = {13: "merged", 14: "merged", 15: "closed", 99: "closed"}
@@ -64,6 +76,8 @@ class ProofTest(unittest.TestCase):
         self.assertIn("PROOF  #7 merged as abc1234", next_step.decide(merged))
         pending = {"number": 7, "state": "MERGED", "proof": "NO PROOF  #7 merged ..., but stand: x pending: not live yet"}
         self.assertTrue(next_step.decide(pending).startswith("WAIT"))
+        failed = {"number": 7, "state": "MERGED", "proof": "NO PROOF  #7 ..., but stand: x failure: deploy FAILED, ..."}
+        self.assertTrue(next_step.decide(failed).startswith("ACTION"))
         self.assertIn("NOT done", next_step.decide({"number": 7, "state": "CLOSED"}))
 
 

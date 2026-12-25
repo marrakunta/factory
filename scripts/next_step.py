@@ -467,6 +467,9 @@ def decide(pr: dict) -> str:
     state = pr.get("state")
     if state == "MERGED":
         proof_line = pr.get("proof") or f"PROOF  #{n} merged"
+        if proof_line.startswith("NO PROOF") and "deploy FAILED" in proof_line:
+            return (f"ACTION: PR #{n} is merged but its deploy failed. {proof_line}\n"
+                    "Waiting will not change this: fix forward in a new PR (docs/process/stand-smoke.md). It is not done.")
         if proof_line.startswith("NO PROOF"):
             return (f"WAIT: PR #{n} is merged but not live yet. {proof_line}\n"
                     "Run again; red twice: docs/process/stand-smoke.md. Do not call it done before the PROOF line.")
