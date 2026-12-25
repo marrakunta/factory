@@ -76,21 +76,35 @@ def added_lines(base: str, path: str | None = None) -> list[tuple[str, str]]:
 
 def removed_lines(base: str, path: str) -> list[str]:
     """Every removed line of one file in the diff."""
-    return [ln[1:] for ln in git("diff", "--unified=0", f"{base}...HEAD", "--", path).splitlines()
-            if ln.startswith("-") and not ln.startswith("---")]
-
-
-def remark_removals(path: str, removed: list[str]) -> list[str]:
-    """Outside `qa-tooling`, the remarks lists only grow: a removed line is allowed only when it is a
-    qa/remarks.md row whose check was still `open` (the PR names the check that now exists)."""
     out = []
+    for ln in git("diff", "--unified=0", f"{base}...HEAD", "--", path).splitlines():
+        if ln.startswith(("--- a/", "--- /dev/null")):
+            continue  # the file header, not a removed line (a removed line may itself start with "--")
+        if ln.startswith("-"):
+            out.append(ln[1:])
+    return out
+
+
+def remark_cells(line: str) -> list[str] | None:
+    """The cells of a qa/remarks.md row, or None for a header, separator or prose line. Same rule as
+    factory scripts/remarks_check.py rows(): a row starts with a date (a time after it is allowed)."""
+    cells = [c.strip() for c in line.strip().strip("|").split("|")]
+    return cells if len(cells) >= 3 and re.match(r"\d{4}-\d{2}-\d{2}", cells[0]) else None
+
+
+def remark_removals(path: str, removed: list[str], added: list[str]) -> list[str]:
+    """Outside `qa-tooling`, the remarks lists only grow. The one allowed removal: a qa/remarks.md row
+    whose check was `open`, replaced in the same PR by a row with the same date and remark (naming its
+    check). Deleting an open row is refused: open rows are the remarks nobody has fixed yet."""
+    out = []
+    kept = {tuple(c[:2]) for c in map(remark_cells, added) if c}
     for ln in removed:
         if not ln.strip():
             continue
-        cells = [c.strip() for c in ln.strip().strip("|").split("|")]
-        if path == "qa/remarks.md" and (len(cells) < 3 or not re.match(r"\d{4}-\d{2}-\d{2}$", cells[0])):
+        cells = remark_cells(ln) if path == "qa/remarks.md" else []
+        if cells is None:
             continue  # header, separator or prose: not a remark
-        if path == "qa/remarks.md" and cells[-1].lower() == "open":
+        if cells and cells[-1].lower() == "open" and tuple(cells[:2]) in kept:
             continue
         out.append(f"{path}: removes {ln.strip()[:70]!r}: an owner remark or review item leaves only in a qa-tooling PR")
     return out
@@ -272,7 +286,8 @@ def main() -> None:
     all_added = added_lines(a.base)
     separate = mixed_commits(commits(a.base)) if "tweak" in labels else []
     if "qa-tooling" not in labels:
-        separate += [p for f in REMARKS if f in files for p in remark_removals(f, removed_lines(a.base, f))]
+        separate += [p for f in REMARKS if f in files for p in
+                     remark_removals(f, removed_lines(a.base, f), [ln for _, ln in added_lines(a.base, f)])]
     if {"qa", "tweak"} <= labels:
         separate.append("a PR cannot be both qa and tweak")
     found = problems(files, labels, True) + separate + parked + bugs + fail_mark_problems(all_added) + flip_problems(files, Path(".")) + import_problems(Path(".")) + disable_problems(all_added)
