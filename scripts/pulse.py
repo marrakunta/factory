@@ -5,6 +5,8 @@ Usage: python scripts/pulse.py [--days 7] [--stale-hours 24] [owner/repo ...]
        (no repos: every product in projects.yaml plus this repo)
 
 Tails: open PRs older than --stale-hours (drafts included, marked) and open `friction` issues.
+Drift (every product, paused ones too): `DRIFT` lines where REPORT.md contradicts GitHub (scripts/proof.py),
+and `REMARK` lines for owner remarks without a working check (scripts/remarks_check.py).
 Numbers, per repo, for PRs merged in the last --days: how many, median hours from open to merge,
 and review rounds per PR (comments or reviews carrying "Verdict:").
 
@@ -21,9 +23,21 @@ from statistics import median
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from next_step import gh_list  # noqa: E402
+import proof  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 SELF_REPO = "marrakunta/factory"
+
+
+def all_repos_from_yaml(text: str) -> list[str]:
+    """Every product repo in projects.yaml, paused or not: a paused product's REPORT must still be true."""
+    return re.findall(r"^\s*repo:\s*([\w.-]+/[\w.-]+)\s*$", text, flags=re.M)
+
+
+def truth(repo: str) -> list[str]:
+    """DRIFT and REMARK lines for one repo; empty when its REPORT and remarks hold."""
+    import remarks_check  # noqa: E402
+    return proof.report_check(repo) + remarks_check.remote(repo)
 
 
 def repos_from_yaml(text: str) -> list[str]:
@@ -95,12 +109,16 @@ def main() -> None:
             stale_hours = float(args.pop(0))
         else:
             repos.append(a)
+    named = bool(repos)
+    yaml = (ROOT / "projects.yaml").read_text()
     if not repos:
-        repos = repos_from_yaml((ROOT / "projects.yaml").read_text()) + [SELF_REPO]
+        repos = repos_from_yaml(yaml) + [SELF_REPO]
+    paused = [] if named else [r for r in all_repos_from_yaml(yaml) if r not in repos]
     now = time.time()
-    for repo in repos:
+    for repo in repos + paused:
         try:
-            print("\n".join(report(repo, now, days, stale_hours)))
+            lines = report(repo, now, days, stale_hours) if repo not in paused else [f"== {repo} (paused)"]
+            print("\n".join(lines + truth(repo)))
         except subprocess.CalledProcessError as e:
             # A repo this session cannot read (e.g. a paused product outside its scope) must not
             # hide the repos after it. The first stderr line tells a scope limit from a real failure.

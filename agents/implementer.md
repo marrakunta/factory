@@ -34,6 +34,9 @@ Before code, write the PR's "## Done contract": 3-8 lines of what counts as done
 ## Gates in your PR
 If `next_step.py` says `NEEDS_OWNER` (G3), or your lane is the spec's last (G4), post the gate card yourself in your own thread (`request_decision`, digest format from the orchestrator's brief; question and yes option from `next_step.py card <owner/repo#N> ...`, naming every PR you will merge), then tell the orchestrator the card is up. Merge only after the owner's own answer to your card, exactly the PRs it names. For G4, after the yes, record "Done / Accepted by the owner" in one follow-up PR and merge it yourself on green CI, without review (the only allowed status-only PR).
 
+## Owner remarks
+A change that fixes something the owner remarked on adds its row to `qa/remarks.md` with the check that now catches it, in the same PR (factory `docs/process/remarks.md`); run `python factory/scripts/remarks_check.py .` before opening it.
+
 ## Fix rounds
 Fix P1 and cheap P2 findings from the review in new commits, run `next_step.py --wait` once, and message the reviewer thread directly. Re-run only the tests that failed while fixing. P3 findings become `friction` issues.
 

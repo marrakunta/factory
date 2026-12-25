@@ -50,10 +50,13 @@ Fable draws from the same weekly all-models limit as Opus and Sonnet and uses it
 - The owner approves only on a yes/no decision card, posted by the thread that will act, whose question names the full action ("Merge sc-radio#55 and deploy?"). One card per decision.
 - Never ask the owner to type "yes" or a phrase. If he answers in text anyway, the coordinator says in one line which question it applied the answer to.
 - Auto mode blocks merges from threads even when the owner's message is attached; his tap on the acting thread's own card unblocks it. So the card comes first, not a retry.
+- **A question never stops the work** (ADR 0022 D2). Post the card or write the question in `REPORT.md` "Needs you", note the default you assume, and keep doing everything that does not depend on the answer. Only the steps that need his answer wait.
+- **One card per series.** Similar steps (runs in Live on his computer, re-runs of one check, merges of one round) get one card with a limit in the question: "Run up to 6 renders in Live on your Mac today?". Inside the limit no new card; past it, or for a different kind of step, a new one.
 
 ## Show only what you checked (D6)
 - Before anything reaches the owner (a card, a demo, a link, a prototype), the thread opens it itself: clicks the flow, takes the screenshots, runs the checks it names.
 - Every claim is labelled **проверено** (what was run or opened) or **гипотеза** (not checked, and why). No "should work".
+- **"Done" quotes its proof** (ADR 0022 D1): the `PROOF` line of `python scripts/proof.py pr <owner/repo#N>` (merge sha and the version live on the stand), or the run's own output. No PROOF line: say "not done" and what is missing.
 
 ## Close superseded gates (D7)
 - When newer work replaces an open card or gate (a new PR, a changed spec, the owner changed his mind), the owning thread closes the old card (`close_decision`, no choice) and says in one line what replaced it, or re-asks on a new card.
