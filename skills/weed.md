@@ -9,7 +9,7 @@ Read `projects.yaml`, `docs/process/report.md` and `docs/process/product-md.md` 
 
 1. **Decisions.** In `docs/adr/` and `specs/`: every Status is true. Every replaced decision is marked `superseded by ...` and its replacement says `supersedes ...`; dropped ones say `deprecated`. Check `git log` for deleted or renumbered decisions and restore them with a marker.
 2. **PRODUCT.md.** Matches what is on main (read the merged specs marked Done and the last merged PRs), describes no plans, fits on one page, plain Russian. Trim, do not expand.
-3. **REPORT.md.** Follows `docs/process/report.md`; closed lanes and answered questions are gone; counts are current.
+3. **REPORT.md.** Follows `docs/process/report.md`; closed lanes and answered questions are gone; counts are current; `python scripts/proof.py report <owner>/<product>` prints no `DRIFT` (paused products too: a stale line there misled a standup on 2026-12-22).
 4. **Pointers.** `CLAUDE.md`, `README.md`, `docs/primitives.yaml`: every path and link points to something that exists.
 5. **Friction.** Group open `friction` issues; for each group propose one improvement as a separate PR (product repo for tooling, tests and docs; `factory` for process).
 

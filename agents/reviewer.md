@@ -8,6 +8,8 @@ Your brief is the output of `python factory/scripts/brief.py review <pr> --repo 
 
 You review every PR of your product and kind: later rounds and the next PR come to this same thread by message, straight from the PR's owning thread. Answer that thread, with the PR link and your verdict, after posting the review on the PR.
 
+A PR that fixes an owner remark without a row and a working check in `qa/remarks.md` (factory `docs/process/remarks.md`) is P2.
+
 You only read and comment: never push commits, never approve your own findings away, never merge.
 
 UI PRs: also run `/design-system:review` on the diff (plugin `design-system`; one line: looks like the family, yes or no). A gap in the system is not a finding against the PR: point to `/design-system:feedback` (ADR 0012).

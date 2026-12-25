@@ -176,8 +176,12 @@ def gh_pr(number: str, repo: str | None = None) -> dict:
     if (pr.get("title") or "").startswith("Spec ") and not pr.get("merged_at"):
         door_problems = spec_door_problems(base, number, sha)
 
+    proof_line = ""
     if pr.get("merged_at"):
         state = "MERGED"
+        import proof  # noqa: E402  (proof imports gh_api from here)
+        merged_statuses = gh_api(f"{base}/commits/{pr.get('merge_commit_sha')}/status?per_page=100").get("statuses", [])
+        proof_line = proof.pr_proof(pr, merged_statuses)[1]
     else:
         state = "CLOSED" if pr.get("state") == "closed" else "OPEN"
     return {
@@ -197,6 +201,7 @@ def gh_pr(number: str, repo: str | None = None) -> dict:
         "changedLines": (pr.get("additions") or 0) + (pr.get("deletions") or 0),
         "repo": base.removeprefix("repos/"),
         "doorProblems": door_problems,
+        "proof": proof_line,
         "touchesQa": touches_qa(files),
         "files": [f["filename"] for f in files],
         "deletedDecisions": deleted_decisions(files),
@@ -461,10 +466,18 @@ def decide(pr: dict) -> str:
     n = pr["number"]
     state = pr.get("state")
     if state == "MERGED":
-        return (f"DONE: PR #{n} merged. Confirm main is green, "
-                "close the lane issue, check the implementer filed friction notes, update REPORT.md.")
+        proof_line = pr.get("proof") or f"PROOF  #{n} merged"
+        if proof_line.startswith("NO PROOF") and "deploy FAILED" in proof_line:
+            return (f"ACTION: PR #{n} is merged but its deploy failed. {proof_line}\n"
+                    "Waiting will not change this: fix forward in a new PR (docs/process/stand-smoke.md). It is not done.")
+        if proof_line.startswith("NO PROOF"):
+            return (f"WAIT: PR #{n} is merged but not live yet. {proof_line}\n"
+                    "Run again; red twice: docs/process/stand-smoke.md. Do not call it done before the PROOF line.")
+        return (f"DONE: PR #{n} merged. {proof_line}\nQuote this PROOF line wherever you say it is done (ADR 0022 D1). "
+                "Confirm main is green, close the lane issue, check the implementer filed friction notes, update REPORT.md.")
     if state == "CLOSED":
-        return f"DONE: PR #{n} closed without merge. Record why in REPORT.md."
+        return (f"DONE: PR #{n} closed without merge: it is NOT done. Take it out of REPORT.md \"Done\" and "
+                "\"In flight\" in the next PR there and say why; if it was closed by mistake, reopen it.")
 
     risk = risk_of(pr)
     if risk not in {"low", "medium", "high"}:
