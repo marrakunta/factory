@@ -7,7 +7,8 @@ scratch folder (one .md file per note, same relative path, index as MEMORY.md) a
 Usage: python scripts/memory_lint.py <folder> [--today YYYY-MM-DD]
 Prints one `MEM  <KIND>  <file>:<line>  <text>` line per problem, or OK. Exit 1 when any is found.
 Kinds: TOO-BIG, NO-FRONT-MATTER, NOT-A-POINTER, STATE, HEDGE, EXPIRED, UNLISTED.
-`archive/` is history and is skipped.
+`archive/` is history and is skipped. In the index, lines under a `## Always` (or `## Rules`) heading are the
+owner's rules summary and need no pointer; rename that heading and every rule line becomes NOT-A-POINTER.
 """
 import re
 import sys
