@@ -21,7 +21,7 @@ class RiskTier(unittest.TestCase):
 
     def test_low_only(self):
         for files in [["README.md", "docs/adr/0009-x.md"], ["tests/test_hooks.py"], ["app/src/a.test.ts", "e2e/flow.spec.ts"],
-                      ["e2e/login.spec.ts"], ["qa/acceptance/a.qa.ts"], ["qa/pending.txt", "qa/known-bugs.txt", "qa/README.md"], ["design/shot.png"], ["Core/Tests/CoreTests/AT.swift"]]:
+                      ["e2e/login.spec.ts"], ["qa/acceptance/a.qa.ts"], ["qa/pending.txt", "qa/known-bugs.txt", "qa/README.md"], ["qa/remarks.md", "qa/review-items.md"], ["design/shot.png"], ["Core/Tests/CoreTests/AT.swift"]]:
             self.assertEqual(self.tier(files), "low", files)
 
     def test_medium(self):

@@ -139,6 +139,8 @@ class NextStep(unittest.TestCase):
                                                {"filename": "web/a.ts", "additions": 9}]))
         self.assertTrue(next_step.touches_qa([{"filename": "qa/pending.txt", "additions": 1}]))
         self.assertTrue(next_step.touches_qa([{"filename": "qa/acceptance/a.qa.ts", "additions": 1}]))
+        self.assertFalse(next_step.touches_qa([{"filename": "qa/remarks.md", "additions": 1},
+                                               {"filename": "qa/review-items.md", "additions": 1}]))  # ADR 0024
         self.assertTrue(next_step.touches_qa([{"filename": "sim/world.ts", "additions": 1}]))  # ADR 0021 D2
         self.assertTrue(next_step.touches_qa([{"filename": "Makefile", "patch": "@@ -1 +1 @@\n+QA_PW = true\n"}]))
         self.assertTrue(next_step.touches_qa([{"filename": "Makefile", "patch": "@@\n-include qa/qa.mk\n"}]))

@@ -103,6 +103,27 @@ class GuardTest(unittest.TestCase):
         mixed = [("c" * 40, ["web/a.ts", "qa/acceptance/a.qa.ts"])]
         self.assertEqual(len(guard.mixed_commits(mixed)), 1)
 
+    def test_remark_row_rides_with_its_check_in_any_pr(self):  # ADR 0024
+        rows = ["qa/remarks.md", "qa/review-items.md"]
+        self.assertEqual(guard.problems(rows + ["web/a.ts"], set(), True), [])  # lane PR
+        self.assertEqual(guard.problems(rows + ["qa/acceptance/a.qa.ts"], {"qa"}, True), [])  # QA PR
+        self.assertEqual(len(guard.problems(rows + ["qa/tools/trace.py"], set(), True)), 1)  # tools stay closed
+        tweak = [("a" * 40, ["qa/acceptance/a.qa.ts", "qa/remarks.md"]), ("b" * 40, ["web/a.ts", "qa/remarks.md"])]
+        self.assertEqual(guard.mixed_commits(tweak), [])
+        self.assertEqual(len(guard.mixed_commits([("c" * 40, ["web/a.ts", "qa/acceptance/a.qa.ts", "qa/remarks.md"])])), 1)
+
+    def test_remarks_lists_only_grow_outside_qa_tooling(self):
+        f = guard.remark_removals
+        old = ["| 2026-12-21 | «кнопка непонятная» | open |", "|---|---|---|", "| Date | Remark | Check |", ""]
+        new = ["| 2026-12-21 | «кнопка непонятная» | test @S011-A4 |"]
+        self.assertEqual(f("qa/remarks.md", old, new), [])  # open row upgraded to its check
+        self.assertEqual(len(f("qa/remarks.md", old, [])), 1)  # open row deleted: refused
+        self.assertEqual(len(f("qa/remarks.md", new, [])), 1)  # checked row deleted: refused
+        timed = ["| 2026-12-22 14:04 | «текст обрезан» | test @S011-A4 |"]
+        self.assertEqual(len(f("qa/remarks.md", timed, [])), 1)  # a date with a time is still a remark
+        self.assertEqual(len(f("qa/review-items.md", ["- No text is cut at 360 px"], [])), 1)
+        self.assertEqual(len(f("qa/review-items.md", ["-- a line that starts with dashes"], [])), 1)
+
     def test_lane_may_park_only_a_scenario_its_spec_diff_changes(self):
         f = guard.pending_additions
         changed = {"S002-A12"}

@@ -20,6 +20,7 @@ Check kinds, strongest first (a deterministic check wins; prose is a stopgap):
 - The thread that hears the remark (the coordinator included) passes it to the thread that owns the fix, with his message attached.
 - The PR that fixes it adds the row and the check in the same PR. A remark with no fix yet gets an `open` row in the product's next PR.
 - `python scripts/remarks_check.py <product dir>` before the PR: every named check must exist.
+- The row and its check share one PR, whichever thread writes it (ADR 0024): the QA guard (`qa/tools/guard.py`, zone `remarks`) lets any PR add lines to `qa/remarks.md` and `qa/review-items.md` and rewrite a row whose check is `open`; removing any other line needs a `qa-tooling` PR. The two files raise neither the risk tier nor the review to full Opus; the check they name still does. In a `tweak` PR the row may sit in QA's tests-only commit.
 
 ## How it stays true
 `scripts/pulse.py` (daily sync, standup) runs `remarks_check.py --repo` on every product and prints `REMARK  open|missing` lines. Each is a tail: act, remind or close (`docs/process/pulse.md`). A remark he repeats after it has a row is a process failure: add a line to `docs/process/failures.md` and make the check stronger.

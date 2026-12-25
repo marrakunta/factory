@@ -77,6 +77,8 @@ def touches_qa(files: list[dict]) -> bool:
         name = f["filename"]
         if name == "qa/pending.txt" and not f.get("additions"):
             continue
+        if name in ("qa/remarks.md", "qa/review-items.md"):
+            continue  # ADR 0024: the owner's remark list rides with its check; the check itself still counts
         if name.startswith(QA_PATHS + SIM_PATHS) or name.startswith("specs/"):
             return True
         if name.endswith("Makefile") and QA_MAKE.search(f.get("patch") or ""):
