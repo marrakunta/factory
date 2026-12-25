@@ -18,6 +18,10 @@ Zones:
   bugs     qa/known-bugs.txt         QA PRs add or remove lines; any other PR may only delete lines:
                                      the fix PR deletes its bug, which turns the @bugN test into one
                                      that must pass (ADR 0008)
+  remarks  qa/remarks.md,             the owner's remarks and their checks (factory ADR 0024): any PR may add
+           qa/review-items.md        lines, so a row travels in the PR that brings its check (a lane, a QA or a
+                                     tweak PR); a remarks row may be rewritten only while its check is `open`
+                                     (to name the new check); any other removed line needs `qa-tooling`
   tools    other qa/**, .github/workflows/qa*   only `qa-tooling` PRs, never together with tests
 Every PR, whatever its labels:
   - files under qa/acceptance/ import only @playwright/test, node:*, qa/ helpers and shared/; files under
@@ -39,6 +43,7 @@ TESTS = "qa/acceptance/"
 SIM = "qa/sim/"  # QA's scenarios on the product's virtual clock (factory ADR 0021): same zone as tests
 PENDING = "qa/pending.txt"
 KNOWN = "qa/known-bugs.txt"
+REMARKS = ("qa/remarks.md", "qa/review-items.md")  # factory ADR 0024: the owner's remarks and the items QA walks
 TOOLS = ("qa/", ".github/workflows/qa")
 IMPORT = re.compile(r"""(?:^|\n)\s*(?:import|export)\b[^;'"]*?from\s*["']([^"']+)["']|\bimport\(\s*["']([^"']+)["']\s*\)|\brequire\(\s*["']([^"']+)["']\s*\)""")
 ALLOWED_IMPORT = re.compile(r"^(@playwright/test$|node:|\./|\.\./(?!\.\./)|\.\./\.\./shared/)")
@@ -69,9 +74,33 @@ def added_lines(base: str, path: str | None = None) -> list[tuple[str, str]]:
     return out
 
 
+def removed_lines(base: str, path: str) -> list[str]:
+    """Every removed line of one file in the diff."""
+    return [ln[1:] for ln in git("diff", "--unified=0", f"{base}...HEAD", "--", path).splitlines()
+            if ln.startswith("-") and not ln.startswith("---")]
+
+
+def remark_removals(path: str, removed: list[str]) -> list[str]:
+    """Outside `qa-tooling`, the remarks lists only grow: a removed line is allowed only when it is a
+    qa/remarks.md row whose check was still `open` (the PR names the check that now exists)."""
+    out = []
+    for ln in removed:
+        if not ln.strip():
+            continue
+        cells = [c.strip() for c in ln.strip().strip("|").split("|")]
+        if path == "qa/remarks.md" and (len(cells) < 3 or not re.match(r"\d{4}-\d{2}-\d{2}$", cells[0])):
+            continue  # header, separator or prose: not a remark
+        if path == "qa/remarks.md" and cells[-1].lower() == "open":
+            continue
+        out.append(f"{path}: removes {ln.strip()[:70]!r}: an owner remark or review item leaves only in a qa-tooling PR")
+    return out
+
+
 def zone(f: str) -> str:
     if f.startswith((TESTS, SIM)) and f.endswith(".ts"):
         return "tests"
+    if f in REMARKS:
+        return "remarks"
     if f == PENDING:
         return "pending"
     if f == KNOWN:
@@ -86,8 +115,8 @@ def problems(files: list[str], labels: set[str], pending_only_deleted: bool) -> 
     for f in files:
         z = zone(f)
         if "qa" in labels:  # the QA thread: tests and pending only
-            if z in ("product", "tools"):
-                out.append(f"QA PR changes {f}: QA PRs change only qa/acceptance/, qa/sim/, qa/pending.txt and qa/known-bugs.txt")
+            if z in ("product", "tools"):  # remarks are allowed: the row rides with its test
+                out.append(f"QA PR changes {f}: QA PRs change only qa/acceptance/, qa/sim/, qa/pending.txt, qa/known-bugs.txt and the remarks lists")
         elif z == "tests" and "tweak" in labels:
             continue  # the small path: QA commits ride in the lane's PR; mixed_commits() checks they stay separate
         elif z == "tests":
@@ -105,8 +134,8 @@ def mixed_commits(commits: list[tuple[str, list[str]]]) -> list[str]:
     """Small path (label `tweak`): QA's tests and the lane's code share a PR but never a commit."""
     out = []
     for sha, files in commits:
-        zones = {zone(f) == "tests" for f in files}
-        if zones == {True, False}:
+        kinds = {zone(f) for f in files} - {"remarks"}  # a remark row may share the commit of its test
+        if "tests" in kinds and len(kinds) > 1:
             out.append(f"commit {sha[:9]} changes QA tests together with other files: in a tweak PR "
                        "the QA thread commits tests on their own")
     return out
@@ -242,6 +271,8 @@ def main() -> None:
     bugs = [] if "qa" in labels else known_bug_additions(added_known)
     all_added = added_lines(a.base)
     separate = mixed_commits(commits(a.base)) if "tweak" in labels else []
+    if "qa-tooling" not in labels:
+        separate += [p for f in REMARKS if f in files for p in remark_removals(f, removed_lines(a.base, f))]
     if {"qa", "tweak"} <= labels:
         separate.append("a PR cannot be both qa and tweak")
     found = problems(files, labels, True) + separate + parked + bugs + fail_mark_problems(all_added) + flip_problems(files, Path(".")) + import_problems(Path(".")) + disable_problems(all_added)
