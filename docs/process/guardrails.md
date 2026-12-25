@@ -25,7 +25,7 @@ It is a seatbelt against mistakes, not a sandbox: `python -c` building a path at
 | Deny rules, Claude hooks (`guard.py`, `format.py`) | no | yes, in a repo that carries `.claude/` | no |
 | Git hooks `pre-push`, `pre-commit` (`core.hooksPath`) | yes | after running the installer | no |
 | `next_step.py` (risk floor, PR form, deleted decisions, status-only PRs, QA coverage) | yes | yes | no |
-| GitHub ruleset on `main` (`factory`; private repos need a paid plan) | yes | yes | yes |
+| GitHub ruleset on `main` (`factory` only, and only once the owner imports it: not active on 2026-12-25; private product repos go without, ADR 0019 D8) | once imported | once imported | once imported |
 | Tool permissions of the Railway connector on claude.ai | yes | for the account's connectors | no |
 | Auto mode classifier (force-push, unapproved merges, production deploys; reads `CLAUDE.md`) | yes | yes | no |
 | `qa-guard`, `check_fleet.py`, `make verify` | run by the thread until Actions return | same | yes |
