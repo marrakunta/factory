@@ -11,7 +11,7 @@ Each product keeps `qa/remarks.md`: one table row per remark, in his words, with
 | 2026-12-22 | «текст обрезан на телефоне» | review: no text is cut at 360 px |
 
 Check kinds, strongest first (a deterministic check wins; prose is a stopgap):
-- `test @TAG`: an acceptance or e2e test whose title carries the tag. Behaviour goes through a spec scenario first (spec first), so the tag is usually the scenario's. Layout faults are measurable: cut text = `scrollWidth > clientWidth`, overlap = bounding boxes, a tap target under 44 px.
+- `test @TAG`: an acceptance or e2e test whose title carries the tag (or a colocated unit test, `src/**/*.test.ts`, in products whose tests live beside the code, such as berlin-drive's physics). Behaviour goes through a spec scenario first (spec first), so the tag is usually the scenario's. Layout faults are measurable: cut text = `scrollWidth > clientWidth`, overlap = bounding boxes, a tap target under 44 px.
 - `guard: TEXT`: a guard, lint or CI rule containing TEXT.
 - `review: TEXT`: a line in `qa/review-items.md`. QA explore walks every line of it on the stand at 360/768/1440 px in both themes, and so does each UI review. For taste that no test can measure.
 - `open`: nothing yet. Allowed for a day; it shows up as a tail.
