@@ -5,7 +5,8 @@ A product keeps its owner's remarks in `qa/remarks.md`, one table row each:
     | Date | Remark (his words) | Check |
     | 2026-12-21 | «непонятно, что делает кнопка» | test @S011-A4 |
 Check kinds:
-    test @TAG       a test whose title carries the tag exists under qa/, tests/ or e2e/
+    test @TAG       a test whose title carries the tag exists under qa/, tests/ or e2e/, or is a colocated
+                    unit test (src/**/*.test.ts, for products whose vitest runs beside the code)
     review: TEXT    a line containing TEXT exists in `qa/review-items.md` (QA explore and design review walk it)
     guard: TEXT     TEXT appears in a guard or CI rule (.claude/, scripts/, .github/)
     open            no check yet: a tail until one lands
@@ -29,6 +30,11 @@ REVIEW_ITEMS = "qa/review-items.md"
 TEST_DIRS = ("qa/", "tests/", "e2e/", "test/")
 GUARD_DIRS = (".claude/", "scripts/", ".github/")
 CODE = re.compile(r"\.(?:ts|tsx|js|mjs|py|swift)$")
+COLOCATED = re.compile(r"^src/.*\.(?:test|spec)\.(?:ts|tsx|js|mjs)$")  # e.g. berlin-drive's physics tests
+
+
+def is_test(path: str) -> bool:
+    return (path.startswith(TEST_DIRS) and bool(CODE.search(path))) or bool(COLOCATED.match(path))
 
 
 def rows(text: str) -> list[tuple[str, str, str]]:
@@ -52,8 +58,7 @@ def problems(text: str, files: dict[str, str]) -> list[str]:
             out.append(f"REMARK  open: {said}: no check yet")
         elif low.startswith("test"):
             tag = check.split(None, 1)[-1].strip()
-            hit = any(tag in body for path, body in files.items()
-                      if path.startswith(TEST_DIRS) and path != REMARKS and CODE.search(path))
+            hit = any(tag in body for path, body in files.items() if is_test(path) and path != REMARKS)
             if not hit:
                 out.append(f"REMARK  missing: {said}: no test carries {tag}")
         elif low.startswith("review:"):
@@ -70,8 +75,7 @@ def problems(text: str, files: dict[str, str]) -> list[str]:
 
 
 def wanted(path: str) -> bool:
-    return (path == REVIEW_ITEMS or (path.startswith(TEST_DIRS) and bool(CODE.search(path)))
-            or path.startswith(GUARD_DIRS)) and "node_modules/" not in path
+    return (path == REVIEW_ITEMS or is_test(path) or path.startswith(GUARD_DIRS)) and "node_modules/" not in path
 
 
 def local(root: Path) -> list[str]:
@@ -102,7 +106,7 @@ def remote(repo: str) -> list[str]:
         path = item.get("path", "")
         if item.get("type") != "blob" or not wanted(path) or item.get("size", 0) > 500_000:
             continue
-        kind = "review:" if path == REVIEW_ITEMS else "test" if path.startswith(TEST_DIRS) else "guard:"
+        kind = "review:" if path == REVIEW_ITEMS else "test" if is_test(path) else "guard:"
         if kind in checks:  # fetch only what some remark needs
             files[path] = blob(path)
     return problems(text, files)

@@ -105,6 +105,12 @@ class RemarksTest(unittest.TestCase):
         lines = remarks_check.problems(REMARKS, {})
         self.assertEqual(sum(" missing:" in line for line in lines), 3)
 
+    def test_colocated_unit_test_carries_the_tag(self):
+        files = {**self.files(), "src/drive/rideover.test.ts": "test('@S011-A4 kerbs', ...)"}
+        del files["qa/acceptance/host.qa.ts"]
+        self.assertFalse(any("@S011-A4" in line for line in remarks_check.problems(REMARKS, files)))
+        self.assertFalse(remarks_check.is_test("src/drive/car.ts"))
+
     def test_tag_in_remarks_file_itself_does_not_count(self):
         lines = remarks_check.problems(REMARKS, {"qa/remarks.md": REMARKS})
         self.assertTrue(any("@S011-A4" in line for line in lines))
