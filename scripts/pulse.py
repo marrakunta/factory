@@ -29,9 +29,19 @@ ROOT = Path(__file__).resolve().parent.parent
 SELF_REPO = "marrakunta/factory"
 
 
+def _repos(text: str, skip: str) -> list[str]:
+    """Repos of the projects.yaml rows whose status does not match `skip`; no YAML parser needed."""
+    rows = re.split(r"^(?=- name:)", text, flags=re.M)
+    kept = "".join(r for r in rows if not re.search(rf"^\s*status:\s*(?:{skip})\b", r, flags=re.M))
+    return re.findall(r"^\s*repo:\s*([\w.-]+/[\w.-]+)\s*$", kept, flags=re.M)
+
+
 def all_repos_from_yaml(text: str) -> list[str]:
-    """Every product repo in projects.yaml, paused or not: a paused product's REPORT must still be true."""
-    return re.findall(r"^\s*repo:\s*([\w.-]+/[\w.-]+)\s*$", text, flags=re.M)
+    """Every product repo this project looks after, paused or not: a paused product's REPORT must still be true.
+
+    A product with `status: moved` is run from its own claude.ai project, which checks it there.
+    """
+    return _repos(text, "moved")
 
 
 def truth(repo: str) -> list[str]:
@@ -41,13 +51,11 @@ def truth(repo: str) -> list[str]:
 
 
 def repos_from_yaml(text: str) -> list[str]:
-    """Product repos named in projects.yaml (`repo: owner/name` lines); no YAML parser needed.
+    """Product repos whose open PRs count as tails.
 
-    Rows with `status: paused` are skipped: their open PRs wait by design and are not tails.
+    Rows with `status: paused` are skipped (their open PRs wait by design), rows with `status: moved` too.
     """
-    rows = re.split(r"^(?=- name:)", text, flags=re.M)
-    live = "".join(r for r in rows if not re.search(r"^\s*status:\s*paused\b", r, flags=re.M))
-    return re.findall(r"^\s*repo:\s*([\w.-]+/[\w.-]+)\s*$", live, flags=re.M)
+    return _repos(text, "paused|moved")
 
 
 def ts(iso: str) -> float:

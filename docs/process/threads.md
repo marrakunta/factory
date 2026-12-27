@@ -46,6 +46,12 @@ Fable draws from the same weekly all-models limit as Opus and Sonnet and uses it
 - **Research threads.** Standard web search first; extended search only when the standard result is thin or stale. The first report comes after at most 15 searches and page reads and says how many were used; more only for a named open question. No subagents or deep research unless the owner asks.
 - **No third-party token savers.** Output compressors and "terse answer" skills (RTK, Caveman, Context Mode and the like) are not installed: independent measurements show no reliable saving on Claude Code and often a higher bill (sources in ADR 0017).
 
+## Two projects, one limit
+berlin-drive runs from its own claude.ai project since 2026-12-27, by the same rules. The weekly limit is shared, so "at most 2 lanes at once" counts lanes of both projects together.
+- One lane may always run in each project. Before starting a second one, the coordinator asks the other project in one message how many lanes run there, and starts it only when the answer is none. No answer: stay at one.
+- A lane is an implementer or a spec thread. Reviews and short questions do not count.
+- Neither project starts, stops or steers threads of the other, and scheduled tasks here leave berlin-drive alone.
+
 ## Approvals (D2)
 - The owner approves only on a yes/no decision card, posted by the thread that will act, whose question names the full action ("Merge sc-radio#55 and deploy?"). One card per decision.
 - Never ask the owner to type "yes" or a phrase. If he answers in text anyway, the coordinator says in one line which question it applied the answer to.
