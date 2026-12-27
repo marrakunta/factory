@@ -366,6 +366,11 @@ class Pulse(unittest.TestCase):
         text = "- name: a\n  repo: o/a\n  status: active\n- name: b\n  repo: o/b\n  status: paused   # note\n"
         self.assertEqual(pulse.repos_from_yaml(text), ["o/a"])
 
+    def test_moved_product_is_left_to_its_own_project(self):
+        text = "- name: a\n  repo: o/a\n  status: paused\n- name: b\n  repo: o/b\n  status: moved\n"
+        self.assertEqual(pulse.repos_from_yaml(text), [])
+        self.assertEqual(pulse.all_repos_from_yaml(text), ["o/a"])
+
     def test_repos_from_yaml(self):
         text = "- name: a\n  repo: o/a\n  local: ~/dev/a\n- name: b\n  repo: o/b-c\n"
         self.assertEqual(pulse.repos_from_yaml(text), ["o/a", "o/b-c"])
