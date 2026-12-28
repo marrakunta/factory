@@ -6,10 +6,11 @@ cannot weaken the guard that judges it. Labels are claims by the PR author, not 
 only choose which narrow set of files a PR may touch, and the reviewer checks the file list.
 
 Zones:
-  tests    qa/acceptance/**/*.ts,    written only by QA PRs (label `qa`), or by the QA thread inside a
-           qa/sim/**/*.ts            small-path PR (label `tweak`, factory ADR 0014 D1): there every commit
-                                     that touches a test touches nothing outside qa/acceptance/. The guard
-                                     cannot tell whose commit that is: the reviewer reads the tests diff
+  tests    qa/acceptance/**/*.ts,    written only by the QA thread: in a QA PR (label `qa`), or in commits of
+           qa/sim/**/*.ts            its own inside a lane or tweak PR (factory ADR 0020 D3, ADR 0014 D1):
+                                     there a commit that touches a test touches nothing else (a remarks row
+                                     may ride along). The guard cannot tell whose commit that is: the
+                                     reviewer reads the tests diff. Never in a `qa-tooling` PR
   pending  qa/pending.txt            QA PRs add or remove lines; any other PR may delete lines (or add
                                      comments), and may park a scenario only when its own spec diff
                                      removes, retires or rewords THAT scenario, as
@@ -131,10 +132,10 @@ def problems(files: list[str], labels: set[str], pending_only_deleted: bool) -> 
         if "qa" in labels:  # the QA thread: tests and pending only
             if z in ("product", "tools"):  # remarks are allowed: the row rides with its test
                 out.append(f"QA PR changes {f}: QA PRs change only qa/acceptance/, qa/sim/, qa/pending.txt, qa/known-bugs.txt and the remarks lists")
-        elif z == "tests" and "tweak" in labels:
-            continue  # the small path: QA commits ride in the lane's PR; mixed_commits() checks they stay separate
+        elif z == "tests" and "qa-tooling" in labels:
+            out.append(f"{f} is a QA test: a qa-tooling PR never changes tests together with the tools that judge them")
         elif z == "tests":
-            out.append(f"{f} is a QA test: only a QA PR (label qa) may change it; ask the orchestrator")
+            continue  # QA commits ride in the lane's PR (ADR 0020 D3); mixed_commits() checks they stay separate
         elif z == "pending" and not pending_only_deleted:
             out.append(f"{f}: outside a QA PR you may only delete lines (switch your scenarios on)")
         elif z == "tools" and "qa-tooling" not in labels:
@@ -145,20 +146,40 @@ def problems(files: list[str], labels: set[str], pending_only_deleted: bool) -> 
 
 
 def mixed_commits(commits: list[tuple[str, list[str]]]) -> list[str]:
-    """Small path (label `tweak`): QA's tests and the lane's code share a PR but never a commit."""
+    """Outside a QA PR, QA's tests and the lane's code share a PR but never a commit (ADR 0020 D3)."""
     out = []
     for sha, files in commits:
         kinds = {zone(f) for f in files} - {"remarks"}  # a remark row may share the commit of its test
         if "tests" in kinds and len(kinds) > 1:
-            out.append(f"commit {sha[:9]} changes QA tests together with other files: in a tweak PR "
-                       "the QA thread commits tests on their own")
+            out.append(f"commit {sha[:9]} changes QA tests together with other files: "
+                       "in a lane PR only the QA thread changes tests, in commits of their own")
     return out
 
 
 def commits(base: str) -> list[tuple[str, list[str]]]:
     out = []
     for sha in git("rev-list", "--no-merges", f"{base}..HEAD").split():
-        out.append((sha, [f for f in git("show", "--name-only", "--format=", sha).splitlines() if f]))
+        # --no-renames: a test moved out of qa/ must show its old path too, or the move looks like product code
+        out.append((sha, [f for f in git("show", "--name-only", "--no-renames", "--format=", sha).splitlines() if f]))
+    return out
+
+
+def merge_problems(base: str) -> list[str]:
+    """A merge may bring tests in, but never decide about them: its tests must equal the automatic merge of its
+    parents. Otherwise `git merge -s ours`, or taking one side, drops QA's tests in a place no commit shows."""
+    out = []
+    for line in git("rev-list", "--merges", "--parents", f"{base}..HEAD").splitlines():
+        sha, *parents = line.split()
+        if len(parents) != 2:
+            out.append(f"merge {sha[:9]} has {len(parents)} parents: merge one branch at a time")
+            continue
+        auto = subprocess.run(["git", "merge-tree", "--write-tree", *parents], capture_output=True, text=True)
+        if auto.returncode not in (0, 1):  # 1 = conflicts, the tree is still printed; anything else is a failure
+            raise SystemExit(f"ERROR cannot check merge {sha[:9]}: {auto.stderr.strip()}")
+        differs = git("diff", "--name-only", "--no-renames", auto.stdout.split()[0], sha).splitlines()
+        out += [f"merge {sha[:9]} changes {f} by hand: a merge takes QA tests as git merges them. On a conflict the QA "
+                "thread first commits main's version of the file, then merges, then commits its own change"
+                for f in differs if zone(f) == "tests"]
     return out
 
 
@@ -284,7 +305,7 @@ def main() -> None:
     added_known = [ln for _, ln in added_lines(a.base, KNOWN)] if KNOWN in files else []
     bugs = [] if "qa" in labels else known_bug_additions(added_known)
     all_added = added_lines(a.base)
-    separate = mixed_commits(commits(a.base)) if "tweak" in labels else []
+    separate = mixed_commits(commits(a.base)) + merge_problems(a.base) if not {"qa", "qa-tooling"} & labels else []
     if "qa-tooling" not in labels:
         separate += [p for f in REMARKS if f in files for p in
                      remark_removals(f, removed_lines(a.base, f), [ln for _, ln in added_lines(a.base, f)])]
