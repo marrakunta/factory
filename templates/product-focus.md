@@ -1,21 +1,22 @@
-# {{NAME}}: focus
+# {{NAME}}: фокус
 
-_Status: draft, the owner has not confirmed it. The goal is the owner's; the coordinator proposes changes on one card. One page. No task list here: the queue is this repo's issues with a `queue:` label (factory `docs/process/prioritization.md`)._
+_Статус: черновик, владелец ещё не подтвердил._
+<!-- Owner-facing, so in Russian, one page. The goal is the owner's: the coordinator proposes changes on one card. No task list here: the queue is this repo's issues with a `queue:` label (factory docs/process/prioritization.md). -->
 
-## Vision
-Why the product exists, in one sentence.
+## Зачем продукт
+Одно предложение.
 
-## Current goal
-The one result we want in the next few weeks.
+## Цель сейчас
+Один результат на ближайшие недели.
 
-## Main constraint
-What holds that goal back most right now, and how we know.
+## Что мешает больше всего
+Главное ограничение и откуда мы это знаем.
 
-## Milestone
-What becomes possible next.
+## Ближайшая веха
+Что станет возможным следующим.
 
-## Done when
-- A check someone can run or see.
+## Готово, когда
+- Проверка, которую можно запустить или увидеть.
 
-## Not now
-- A direction that stays in the strategy but gets no work until the goal changes.
+## Пока не делаем
+- Направление остаётся в планах, но работы по нему нет, пока цель не сменится.

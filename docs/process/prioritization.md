@@ -10,7 +10,7 @@ Read when sorting the queue or choosing the next work; the steps are in `skills/
 | Milestone | what becomes possible next | when reached |
 | Task | one concrete action | all the time |
 
-The first three are in `docs/focus.md` (template: `templates/product-focus.md`). A focus marked "draft" is used as is until the owner confirms or corrects it. Priority belongs to a task only relative to the goal: when the goal changes, all of Next and Later is sorted again.
+The first three are in `docs/focus.md` (template: `templates/product-focus.md`, in the owner's language). A focus marked "draft" is used as is until the owner confirms or corrects it. Priority belongs to a task only relative to the goal: when the goal changes, all of Next and Later is sorted again.
 
 ## States
 One `queue:` label per item. `scripts/setup_labels.sh` creates them.
