@@ -5,9 +5,10 @@ Read when running the daily sync or the Monday weeding. ADR 0014 D4, D7, D8.
 ## Tails, daily
 `python scripts/pulse.py` prints, per repo, `TAIL` lines: open PRs older than 24 h and open friction issues. The coordinator adds what GitHub cannot show: threads waiting on the owner for more than a day, and gate cards without an answer.
 
-Each tail gets one of three outcomes the same day:
+Each tail gets one of four outcomes the same day:
 - **act**: the owning thread posts its merge card, fixes, or closes the PR;
 - **remind**: the thread sets a reminder with a date and says in one line what it waits for;
+- **queue**: a friction issue or a remark without a check gets a `queue:` label and waits its turn (`docs/process/prioritization.md`); while it has one, it needs nothing more each day;
 - **close**: resolve the thread, close the card (`docs/process/threads.md`, Close superseded gates).
 
 `DRIFT` lines (`REPORT.md` contradicts GitHub, `scripts/proof.py`) and `REMARK` lines (an owner remark without a working check, `docs/process/remarks.md`) are tails too, for paused products as well.

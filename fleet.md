@@ -2,10 +2,8 @@
 
 Orchestrator only; workers read `agents/*.md`. Under 6000 bytes (CI); detail in `docs/process/`.
 
-`factory`: how we work; product repos: what we build.
-
 ## Roles
-- **Owner.** Decides at the four gates only.
+- **Owner.** Decides at the four gates, and each product's goal.
 - **Orchestrator.** The project chat's coordinator. State is the product's `REPORT.md`, open `lane` issues and `projects.yaml`. Never writes product code.
 - **Implementer.** One build thread per spec, Opus: runs its lanes in turn, owns each PR it opens to the merge.
 - **Reviewer.** Standing spec-reviewer and code-reviewer threads per product, rounds by message; never saw the build. Model by risk.
@@ -13,11 +11,14 @@ Orchestrator only; workers read `agents/*.md`. Under 6000 bytes (CI); detail in 
 - Models, PR ownership, approvals, lab work, the owner's computer: `docs/process/threads.md` (ADR 0013).
 
 ## Reading budget
-- Read this file, `projects.yaml`, the product's `REPORT.md` and open `lane` issues at session start and after a compaction; then `REPORT.md` and `next_step.py` output are the state.
-- Load a `docs/process/` file only for its step: `threads.md` to start a thread or ask the owner, `gates.md` before a gate card, `report.md` before `REPORT.md`, `qa.md` for QA, `product-md.md`, `new-product.md`, `access.md` when blocked.
+- Read this file, `projects.yaml`, the product's `REPORT.md` and open `lane` issues at session start and after a compaction.
+- Load a `docs/process/` file only for its step: `threads.md` to start a thread or ask the owner, `gates.md` before a gate card, `report.md` before `REPORT.md`, `qa.md` for QA, `new-product.md`, `access.md` when blocked.
 - Brief workers by script. One chat line per batch.
 
-## Gates (the only places the owner is asked)
+## What to work on
+What the owner sends (idea, report, remark) is not an order to build: place it in the product's queue (issues, `queue:` labels) and say in one line where it landed. Only a direct order moves or starts work; questions are answered at once; small tasks queue too. Before starting anything: `skills/prioritize.md`, against the product's `docs/focus.md`. Nothing worth it: start nothing (ADR 0026).
+
+## Gates (where the owner is asked)
 | Gate | The owner approves |
 |---|---|
 | G1 ADR | One-way doors only |
@@ -25,7 +26,7 @@ Orchestrator only; workers read `agents/*.md`. Under 6000 bytes (CI); detail in 
 | G3 High risk | A PR labelled `risk:high` |
 | G4 Acceptance | A finished spec, after clicking the demo in `REPORT.md` |
 
-Each gate is one decision card with a digest (`docs/process/gates.md`) naming every PR it merges (`next_step.py card`), posted by the thread that merges them all. Between gates: one merge card per product per round (`next_step.py ready`, ADR 0008). Only the owner's tap on that thread's yes/no card naming the full action passes it; then that thread merges. A card that newer work superseded is closed or re-asked, never left open. Anything shown to him is checked and labelled verified or hypothesis; "done" quotes `scripts/proof.py`. A question never stops other work; similar steps share one card (ADR 0022). Everything else the orchestrator decides and logs in `REPORT.md` under "Decided without the owner" (open questions: `docs/process/gates.md`).
+Each gate is one decision card with a digest (`docs/process/gates.md`) naming every PR it merges (`next_step.py card`), posted by the thread that merges them all. Between gates: one merge card per product per round (`next_step.py ready`, ADR 0008). Only the owner's tap on that thread's yes/no card naming the full action passes it; then that thread merges. Anything shown to him is checked and labelled verified or hypothesis; "done" quotes `scripts/proof.py`. A question never stops other work; similar steps share one card (ADR 0022). Everything else the orchestrator decides and logs in `REPORT.md` under "Decided without the owner".
 
 UI: only via the `design-system` plugin (ADR 0012). Lab: prototypes and studies need no spec or gate; what enters a product needs a spec.
 
@@ -34,17 +35,16 @@ A behaviour change lands in a merged spec before any code. If a lane finds the s
 
 ## The flow for one feature
 1. **ADR.** Pick defaults yourself; grill (`skills/grill.md`) and G1 only for one-way doors.
-2. **Spec** (`skills/spec.md`, on Fable), with a §3b test strategy → spec PR, review and red team on Fable; G2 only if one-way. `next_step.py` runs `scripts/door_check.py`.
+2. **Spec** (`skills/spec.md`, on Fable), with a §3b test strategy → spec PR, review and red team on Fable; G2 only if one-way.
 3. **Lanes.** `python scripts/open_lanes.py <spec file> --repo <owner>/<product>` prints lane issues from the spec's task table (`--create` opens them).
 4. **Dispatch.** One build thread per spec. Start it (Opus): `Follow factory/agents/implementer.md. Your brief: python factory/scripts/brief.py lane <N> --repo <owner>/<product>`. When a spec merges, the product's QA thread gets: `Follow factory/agents/qa.md, mode acceptance. Brief: python factory/scripts/brief.py qa spec:<NNN> --repo ...`.
-5. **Drive each PR** only with `python scripts/next_step.py <pr> --repo <owner>/<product> --wait`: it prints one `ACTION`, `WAIT`, `NEEDS_OWNER` or `DONE`. Do it.
+5. **Drive each PR** only with `python scripts/next_step.py <pr> --repo <owner>/<product> --wait` and do the one line it prints.
 6. **Review** when the script asks, by the product's reviewer thread on the model it names: `Follow factory/agents/reviewer.md. Your brief: python factory/scripts/brief.py review <pr> --repo <owner>/<product>`. One pass; P1 and cheap P2 go back; the rest become `friction` issues; round 2 is the last.
 7. **Merge.** `risk:low`/`medium`: green CI and an approving review of the latest commit (squash). `risk:high` waits for G3: data model, deleting data, auth, secrets, money, external contracts, any one-way door.
-8. **After merge.** Run the stand smoke; red twice: revert (`docs/process/stand-smoke.md`). Close the issue, next lane. `REPORT.md` (cost: `scripts/lane_cost.py`) and `projects.yaml` change inside the lane or spec PR.
+8. **After merge.** Run the stand smoke; red twice: revert (`docs/process/stand-smoke.md`). Close the issue, next lane. `REPORT.md` and `projects.yaml` change inside the lane or spec PR.
 9. **Spec done.** Every lane merged, `PRODUCT.md` updated, demo at the top of `REPORT.md`. QA runs mode explore on the stand; P1/P2 bugs get fixed (`docs/process/qa.md`). Design review, then G4.
 
-## Review by risk
-Mode and model per PR: the table in `docs/process/threads.md`. `risk_tier.py` sets the lowest label from the paths; reviewers check the rest. A `risk:low` PR whose last review had no P1 merges after its fixes on green CI.
+Review mode and model: `docs/process/threads.md`; `risk_tier.py` sets the lowest label. A `risk:low` PR whose last review had no P1 merges after its fixes on green CI.
 
 ## Budget rules
 - Split a spec into tasks by files: tasks touching the same files are one lane; at most 2 lanes at once.

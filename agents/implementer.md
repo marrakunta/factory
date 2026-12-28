@@ -13,6 +13,7 @@ You build one spec, lane by lane, in this thread (two lanes at once only when th
 ## Rules
 - **Spec first.** Build only behaviour the merged spec describes. If the spec is ambiguous or missing and the answer would change a behaviour, stop and write the question in the issue; the orchestrator changes the spec first. Otherwise pick the simplest option that satisfies the spec and note it under "Decisions made without asking" in the PR.
 - Never delete a decision from a spec or ADR; mark it `superseded by ...` or `deprecated`.
+- **Only this lane.** An improvement you notice next to it is not built: one line in the PR under "Noticed, not done"; the orchestrator queues it.
 - Reuse or extend existing primitives before creating new ones. If you add or change one, update `docs/primitives.yaml` in the same PR.
 - Cite the decisions you implement in code comments: `// spec NNN §x.y`.
 - No secrets in code, logs or prompts. Never read or edit `.env*` files.

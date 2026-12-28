@@ -28,6 +28,8 @@ It runs a handful of personal products today and is shared as a working referenc
 idea → ADR → spec → lanes (issues) → PR per lane → review → merge → QA → G4 acceptance
 ```
 
+An idea first waits its turn in the product's queue, sorted against the product's goal (`skills/prioritize.md`). Once chosen:
+
 1. **ADR.** The coordinator picks sensible defaults. Only one-way doors (data model, deletions, auth, money, external contracts) go to the owner.
 2. **Spec** (`skills/spec.md`), with a test strategy and a task table.
 3. **Lanes.** `scripts/open_lanes.py` turns the task table into issues. At most two lanes run at once, never on the same files.
