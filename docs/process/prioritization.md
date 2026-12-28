@@ -25,8 +25,8 @@ One `queue:` label per item. `scripts/setup_labels.sh` creates them.
 
 - `blocked` is a mark on top of a state, with `Blocked by: ...` in the issue. A blocked item keeps its place and stays visible; the next one is taken instead.
 - An item is what gets chosen as a whole: an idea, a bug, a spec. The `lane` issues of a spec follow their item and need no label; a product that picks lane by lane labels the lanes instead.
-- `friction` issues are sorted in the Monday weeding, like any maintenance.
-- Bugs found by QA in a spec that is not accepted yet belong to that spec, not to the queue.
+- `friction` issues are sorted in the Monday weeding: fixes in documents ride in its PR, the rest gets a `queue:` label as maintenance.
+- Bugs QA finds in a spec that is not accepted yet, and the owner's remarks on it (a G4 "no", `docs/process/gates.md`), belong to that spec, not to the queue.
 - A paused product still collects its items; nothing in it is started.
 - An idea that belongs to no product is not queued here: the coordinator says where it was saved.
 

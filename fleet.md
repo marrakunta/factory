@@ -3,7 +3,7 @@
 Orchestrator only; workers read `agents/*.md`. Under 6000 bytes (CI); detail in `docs/process/`.
 
 ## Roles
-- **Owner.** Decides at the four gates only.
+- **Owner.** Decides at the four gates, and each product's goal.
 - **Orchestrator.** The project chat's coordinator. State is the product's `REPORT.md`, open `lane` issues and `projects.yaml`. Never writes product code.
 - **Implementer.** One build thread per spec, Opus: runs its lanes in turn, owns each PR it opens to the merge.
 - **Reviewer.** Standing spec-reviewer and code-reviewer threads per product, rounds by message; never saw the build. Model by risk.
@@ -12,7 +12,7 @@ Orchestrator only; workers read `agents/*.md`. Under 6000 bytes (CI); detail in 
 
 ## Reading budget
 - Read this file, `projects.yaml`, the product's `REPORT.md` and open `lane` issues at session start and after a compaction.
-- Load a `docs/process/` file only for its step: `threads.md` to start a thread or ask the owner, `gates.md` before a gate card, `report.md` before `REPORT.md`, `qa.md` for QA, `access.md` when blocked.
+- Load a `docs/process/` file only for its step: `threads.md` to start a thread or ask the owner, `gates.md` before a gate card, `report.md` before `REPORT.md`, `qa.md` for QA, `new-product.md`, `access.md` when blocked.
 - Brief workers by script. One chat line per batch.
 
 ## What to work on

@@ -20,7 +20,7 @@ What the owner sends is information, not an order to build. The queue is the pro
 | "Look at this report" | Read it by "A report or study" below |
 | "X looks wrong again" | Comment on the existing issue; reconsider its place |
 | "This has to be done" | Place it by the filters and say why there |
-| "Do this next" | `queue:next-1`, the others move down |
+| "Do this next" | `queue:next-1`, the others move down; a sixth goes to `queue:later` |
 | "Drop that, do this" / "urgent" | Interrupt: say what stops, in what state, and when it returns |
 | "Not now" | `queue:parked` with the event that brings it back |
 | "Not needed" | Close with the reason |
@@ -28,7 +28,7 @@ What the owner sends is information, not an order to build. The queue is the pro
 **A report or study** never becomes a batch of tasks. Sort each point into: matters for work in Now or Next (comment on that issue); a constraint for a later stage (comment on the issue of that stage); an opportunity of its own (one `queue:later` or `queue:parked` issue; closely related points share one); reference (link the source, no issue). Answer with those four counts, what changed in the queue, and "nothing was started".
 
 ## 2. A slot is free
-1. Read `docs/focus.md`, the issues in Now and Next, and the lane limit (`docs/process/threads.md`).
+1. Read `docs/focus.md`, the issues in Now and Next, and the lane limit (`docs/process/threads.md`). No focus yet: draft one first (`templates/product-focus.md`), show the owner one card, and go on by the draft meanwhile.
 2. Take the lowest `queue:next-N` that is not `blocked` and whose files no running lane touches.
 3. Its issue answers these in a line each. Missing answers are written now, before any thread starts:
    problem; how it moves the current goal; cost of waiting a month; what it unlocks or makes cheaper; how sure we are and from what evidence; full cost with review and QA (S, M, L); a cheaper way to the same result or to test the guess.
