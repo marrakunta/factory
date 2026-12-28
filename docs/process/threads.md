@@ -1,19 +1,21 @@
 # Threads: models, ownership, approvals, lab work, the owner's computer
 
-Read when starting or briefing a thread, before asking the owner anything, and before any work on the owner's computer. ADR 0013.
+Read when starting or briefing a thread, before asking the owner anything, and before any work on the owner's computer. ADR 0013, ADR 0025.
 
 ## Models (D1)
-**Fable paused until 2026-12-28** (owner, ADR 0020 D1): every Fable row below runs on Opus (`claude-opus-5-5`) until then, except the takeover of a lane that failed twice on Opus.
+**Fable paused** (owner, ADR 0020 D1): the pause was set until 2026-12-28 and the owner's card on extending or ending it is open since that morning. Until he answers, every Fable row below runs on Opus (`claude-opus-5-6`), except the takeover of a lane that failed twice on Opus.
+
+Threads run on Opus unless a row below names another model (ADR 0025 D1).
 
 | Work | Model |
 |---|---|
-| Implementer lanes, process PRs | Opus (`claude-opus-5-5`) |
+| Implementer lanes, process PRs | Opus (`claude-opus-5-6`) |
 | Writing specs; spec reviews and the red-team pass; `risk:high` reviews | Fable (`claude-fable-5-2`) |
 | A lane that failed review or CI twice on Opus (takeover, label `fable`) | Fable |
 | Research, red team, ML and architecture design, debugging where Opus is stuck | Fable |
 | Reviews of `qa/` PRs | Opus |
 | End-of-spec evaluator (trial, ADR 0014 D2) | Fable |
-| `risk:low`/`medium` reviews, process PR reviews, QA threads, scheduled checks | Sonnet (`claude-sonnet-5-5`) |
+| `risk:low`/`medium` reviews, process PR reviews, QA threads, scheduled checks | Sonnet (`claude-sonnet-5-6`) |
 
 Review mode and model per PR (`next_step.py` prints both):
 
@@ -41,14 +43,18 @@ Fable draws from the same weekly all-models limit as Opus and Sonnet and uses it
 
 ## Token budget (ADR 0017)
 - **Short-lived standing threads.** A reviewer or QA thread serves one spec (for `factory`: one day of process PRs) and is resolved when the spec passes G4. A standing thread quiet for 24 h is resolved too, and the next round starts a new one from its brief. Why: after a pause the prompt cache is cold and the next message pays for the whole history again; a new thread pays only for its brief.
-- **Effort by work.** If `set_effort_level` is available: `medium` for light, delta and closing reviews, `tweak` reviews and scheduled checks. The default level for everything else. `xhigh` and `max` only when the owner asks.
+- **Effort by work** (ADR 0025 D2, replaces ADR 0017 D2). The coordinator picks the effort and sets it when it starts the thread, without asking the owner:
+  - `high` where the cause is hard to find or a mistake is costly: architecture, specs, research, hard debugging, `risk:high` reviews, physics and driving, light and shadows.
+  - `medium` for everything else: small finishing work, assets, sorting and cataloguing, `risk:low`/`medium` reviews, scheduled checks.
+  - A lane that fails review or CI on `medium` goes on at `high`; a second failure on Opus is the Fable takeover above.
+  - `xhigh` and `max` only when the owner asks.
 - **Scheduled tasks.** Each run starts a new thread and runs on the project's model and effort: a task's own model cannot be set (update refused, 2026-12-21), and `switch_model` acts only on the owner's own words, which a scheduled prompt is not. So scheduled tasks run on the project's model (Opus today); keep them short. Each run reads `fleet.md` only when its skill names it (the rule sync does), keeps its state in a project memory file, and resolves itself. No scheduled task wakes one long-lived session.
 - **Research threads.** Standard web search first; extended search only when the standard result is thin or stale. The first report comes after at most 15 searches and page reads and says how many were used; more only for a named open question. No subagents or deep research unless the owner asks.
 - **No third-party token savers.** Output compressors and "terse answer" skills (RTK, Caveman, Context Mode and the like) are not installed: independent measurements show no reliable saving on Claude Code and often a higher bill (sources in ADR 0017).
 
 ## Two projects, one limit
 berlin-drive runs from its own claude.ai project since 2026-12-27, by the same rules. The weekly limit is shared, so "at most 2 lanes at once" counts lanes of both projects together.
-- One lane may always run in each project. Before starting a second one, the coordinator asks the other project in one message how many lanes run there, and starts it only when the answer is none. No answer: stay at one.
+- One lane may always run in each project. Before starting a second one, the coordinator asks the other project in one message how many lanes run there, and starts it only when the answer is none. No answer: stay at one. The same question from the other project is answered at once.
 - A lane is an implementer or a spec thread. Reviews and short questions do not count.
 - Neither project starts, stops or steers threads of the other, and scheduled tasks here leave berlin-drive alone.
 
@@ -82,7 +88,7 @@ berlin-drive runs from its own claude.ai project since 2026-12-27, by the same r
 - Leave a backup of a folder before a large edit and say where it is.
 
 ## Keep the factory repo current (D8)
-- **Until 2026-12-28** (owner, ADR 0020 D2): factory PRs only for broken things or to record a rule the owner already decided; no new process threads or audits; open tails close first. Lifted on 2026-12-25 for harness work only (memory, proof of done, checks; ADR 0022); other process work still waits.
+- The "finish, don't improve" week (ADR 0020 D2) ended on 2026-12-28 by its own date: process PRs are allowed again.
 - Any process rule change, from the project instructions, an owner's decision or a lesson saved to project memory, gets a factory PR the same day: `fleet.md`, the `docs/process/` file for its step, and an ADR when it decides something.
 - A daily scheduled thread (`skills/sync.md`, weekdays 17:36 Berlin, Sonnet) compares the instructions and memory with the repo and opens one PR for any drift. The Monday weeding (`skills/weed.md`) stays.
 - Tails, weekly numbers, the failure list and the memory size limit: `docs/process/pulse.md` (ADR 0014).
