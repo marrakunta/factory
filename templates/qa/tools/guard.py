@@ -164,11 +164,23 @@ def commits(base: str) -> list[tuple[str, list[str]]]:
     return out
 
 
-def merges_touching_tests(base: str) -> list[str]:
-    """Merge commits whose result differs from every parent in a QA test: resolved by hand. A merge cannot
-    be split into commits, so this is no error, but the reviewer must know that tests changed there."""
-    return [sha for sha in git("rev-list", "--merges", f"{base}..HEAD").split()
-            if any(zone(f) == "tests" for f in git("show", "--cc", "--name-only", "--format=", sha).splitlines() if f)]
+def merge_problems(base: str) -> list[str]:
+    """A merge may bring tests in, but never decide about them: its tests must equal the automatic merge of its
+    parents. Otherwise `git merge -s ours`, or taking one side, drops QA's tests in a place no commit shows."""
+    out = []
+    for line in git("rev-list", "--merges", "--parents", f"{base}..HEAD").splitlines():
+        sha, *parents = line.split()
+        if len(parents) != 2:
+            out.append(f"merge {sha[:9]} has {len(parents)} parents: merge one branch at a time")
+            continue
+        auto = subprocess.run(["git", "merge-tree", "--write-tree", *parents], capture_output=True, text=True)
+        if auto.returncode not in (0, 1):  # 1 = conflicts, the tree is still printed; anything else is a failure
+            raise SystemExit(f"ERROR cannot check merge {sha[:9]}: {auto.stderr.strip()}")
+        differs = git("diff", "--name-only", "--no-renames", auto.stdout.split()[0], sha).splitlines()
+        out += [f"merge {sha[:9]} changes {f} by hand: a merge takes QA tests as git merges them. On a conflict the QA "
+                "thread first commits main's version of the file, then merges, then commits its own change"
+                for f in differs if zone(f) == "tests"]
+    return out
 
 
 TAG_LINE = re.compile(r"^\s*S(\d{3})-(A\d+[a-z]?)\s*(#.*)?$")
@@ -293,7 +305,7 @@ def main() -> None:
     added_known = [ln for _, ln in added_lines(a.base, KNOWN)] if KNOWN in files else []
     bugs = [] if "qa" in labels else known_bug_additions(added_known)
     all_added = added_lines(a.base)
-    separate = mixed_commits(commits(a.base)) if not {"qa", "qa-tooling"} & labels else []
+    separate = mixed_commits(commits(a.base)) + merge_problems(a.base) if not {"qa", "qa-tooling"} & labels else []
     if "qa-tooling" not in labels:
         separate += [p for f in REMARKS if f in files for p in
                      remark_removals(f, removed_lines(a.base, f), [ln for _, ln in added_lines(a.base, f)])]
@@ -302,8 +314,6 @@ def main() -> None:
     found = problems(files, labels, True) + separate + parked + bugs + fail_mark_problems(all_added) + flip_problems(files, Path(".")) + import_problems(Path(".")) + disable_problems(all_added)
     for p in found:
         print(f"ERROR {p}")
-    for sha in merges_touching_tests(a.base):
-        print(f"NOTE merge {sha[:9]} changes QA tests by hand: the reviewer reads `git show --cc {sha[:9]}`")
     print(f"guard: {len(files)} changed files, labels {sorted(labels) or '-'}, {len(found)} problems")
     sys.exit(1 if found else 0)
 

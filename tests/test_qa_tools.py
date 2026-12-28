@@ -450,14 +450,56 @@ class GuardOnRealCommitsTest(unittest.TestCase):
         self.git("commit", "-qm", "move")
         self.assertEqual(self.guard()[0], 1)
 
-    def test_tests_changed_inside_a_merge_are_named(self):
-        self.commit({"qa/acceptance/a.qa.ts": "lane\ntwo\nthree\n"})
+    def main_gets_stricter_tests(self):
+        self.commit({"web/a.ts": "lane\n"})
         self.git("checkout", "-q", "main")
-        self.commit({"qa/acceptance/a.qa.ts": "main\ntwo\nthree\n"})
+        self.commit({"qa/acceptance/a.qa.ts": "one\ntwo\nstricter\n", "qa/acceptance/new.qa.ts": "new\n"})
         self.git("checkout", "-q", "lane")
+
+    def test_an_ordinary_merge_of_main_passes(self):
+        self.main_gets_stricter_tests()
+        self.commit({"qa/acceptance/a.qa.ts": "lane\ntwo\nthree\n"})  # both sides changed the file, no conflict
+        self.git("merge", "-q", "--no-edit", "main")
+        self.assertEqual(self.guard()[0], 0, self.guard()[1])
+
+    def test_a_merge_cannot_drop_tests(self):  # factory#72 review, cases A and B
+        self.main_gets_stricter_tests()
+        self.git("branch", "b")
+        self.git("merge", "-q", "--no-edit", "-s", "ours", "main")
+        code, out = self.guard()
+        self.assertEqual(code, 1)
+        self.assertIn("changes qa/acceptance/new.qa.ts by hand", out)
+        self.assertIn("changes qa/acceptance/a.qa.ts by hand", out)
+        self.git("checkout", "-q", "b")
+        self.git("merge", "-q", "--no-commit", "main")
+        self.git("checkout", "HEAD", "--", "qa/acceptance/a.qa.ts")
+        self.git("rm", "-qf", "qa/acceptance/new.qa.ts")
+        self.git("commit", "-qm", "merge")
+        self.assertEqual(self.guard()[0], 1)
+
+    def test_a_test_deleted_inside_a_merge_is_refused(self):  # case C
+        self.commit({"qa/acceptance/b.qa.ts": "b\n"})
+        self.git("checkout", "-q", "main")
+        self.commit({"web/z.ts": "z\n"})
+        self.git("checkout", "-q", "lane")
+        self.git("merge", "-q", "--no-commit", "main")
+        self.git("rm", "-qf", "qa/acceptance/a.qa.ts")
+        self.git("commit", "-qm", "merge")
+        self.assertEqual(self.guard()[0], 1)
+
+    def test_conflicting_tests_have_a_way_through(self):
+        self.commit({"qa/acceptance/a.qa.ts": "one\ntwo\nlane\n"})
+        self.git("checkout", "-q", "main")
+        self.commit({"qa/acceptance/a.qa.ts": "one\ntwo\nmain\n"})
+        self.git("checkout", "-q", "lane")
+        self.git("branch", "by-hand")
+        self.git("checkout", "main", "--", "qa/acceptance/a.qa.ts")
+        self.git("commit", "-qm", "main's version")
+        self.git("merge", "-q", "--no-edit", "main")
+        self.commit({"qa/acceptance/a.qa.ts": "one\ntwo\nmain and lane\n"})
+        self.assertEqual(self.guard()[0], 0, self.guard()[1])
+        self.git("checkout", "-q", "by-hand")
         with self.assertRaises(subprocess.CalledProcessError):
             self.git("merge", "-q", "main")
-        self.commit({"qa/acceptance/a.qa.ts": "by hand\ntwo\nthree\n"})
-        code, out = self.guard()
-        self.assertEqual(code, 0, out)
-        self.assertIn("NOTE merge", out)
+        self.commit({"qa/acceptance/a.qa.ts": "resolved in the merge\n"})
+        self.assertEqual(self.guard()[0], 1)
