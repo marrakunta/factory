@@ -1,4 +1,5 @@
 """Tests for the QA tools in templates/qa/tools and the QA brief helpers."""
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -90,13 +91,13 @@ class TraceTest(unittest.TestCase):
 class GuardTest(unittest.TestCase):
     def test_lane_pr_cannot_touch_qa(self):
         self.assertEqual(guard.problems(["web/a.ts"], set(), True), [])
-        self.assertEqual(len(guard.problems(["web/a.ts", "qa/acceptance/a.qa.ts"], set(), True)), 1)
         self.assertEqual(len(guard.problems([".github/workflows/qa.yml"], {"risk:low"}, True)), 1)
         self.assertEqual(len(guard.problems(["qa/mutation.json"], set(), True)), 1)
 
-    def test_small_path_lets_qa_tests_ride_in_the_lane_pr_in_their_own_commits(self):
-        files = ["web/a.ts", "qa/acceptance/a.qa.ts"]
-        self.assertEqual(guard.problems(files, {"tweak"}, True), [])
+    def test_qa_tests_ride_in_any_lane_pr_in_their_own_commits(self):  # ADR 0020 D3
+        files = ["web/a.ts", "qa/acceptance/a.qa.ts", "qa/sim/a.sim.ts"]
+        for labels in (set(), {"tweak"}, {"risk:medium"}):
+            self.assertEqual(guard.problems(files, labels, True), [])
         self.assertEqual(len(guard.problems(["qa/tools/trace.py"], {"tweak"}, True)), 1)  # tools stay qa-tooling
         ok = [("a" * 40, ["web/a.ts", "specs/006-x.md"]), ("b" * 40, ["qa/acceptance/a.qa.ts"])]
         self.assertEqual(guard.mixed_commits(ok), [])
@@ -195,7 +196,7 @@ class GuardTest(unittest.TestCase):
 
     def test_sim_scenarios_are_qa_tests_with_their_own_imports(self):
         self.assertEqual(guard.zone("qa/sim/drift.sim.ts"), "tests")
-        self.assertEqual(len(guard.problems(["qa/sim/drift.sim.ts"], {"risk:low"}, True)), 1)
+        self.assertEqual(len(guard.problems(["qa/sim/drift.sim.ts"], {"qa-tooling"}, True)), 1)
         self.assertEqual(guard.problems(["qa/sim/drift.sim.ts"], {"qa"}, True), [])
         d = Path(tempfile.mkdtemp())
         (d / "qa" / "sim").mkdir(parents=True)
@@ -405,3 +406,58 @@ class GuardFlipTest(unittest.TestCase):
             out = guard.flip_problems(["qa/acceptance/a.flip.qa.ts", "qa/acceptance/gone.flip.qa.ts"], root)
             self.assertEqual(len(out), 1)
             self.assertIn("a.flip.qa.ts", out[0])
+
+
+class GuardOnRealCommitsTest(unittest.TestCase):
+    """The whole script on a throwaway repo: what CI sees for a lane PR (ADR 0020 D3)."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.git("init", "-q", "-b", "main")
+        self.commit({"web/a.ts": "a\n", "qa/acceptance/a.qa.ts": "one\ntwo\nthree\n"})
+        self.git("checkout", "-q", "-b", "lane")
+
+    def git(self, *args: str) -> None:
+        subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", *args],
+                       cwd=self.root, check=True, capture_output=True)
+
+    def commit(self, files: dict[str, str]) -> None:
+        for name, text in files.items():
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / name).write_text(text)
+        self.git("add", "-A")
+        self.git("commit", "-qm", "c")
+
+    def guard(self, labels: str = "risk:medium") -> tuple[int, str]:
+        p = subprocess.run([sys.executable, guard.__file__, "--base", "main", "--labels", labels],
+                           cwd=self.root, capture_output=True, text=True)
+        return p.returncode, p.stdout + p.stderr
+
+    def test_separate_commits_pass_and_a_mixed_one_fails(self):
+        self.commit({"web/a.ts": "b\n"})
+        self.commit({"qa/acceptance/b.qa.ts": "new\n"})
+        self.assertEqual(self.guard()[0], 0, self.guard()[1])
+        self.assertEqual(self.guard("qa-tooling")[0], 1)
+        self.commit({"web/a.ts": "c\n", "qa/acceptance/b.qa.ts": "weaker\n"})
+        code, out = self.guard()
+        self.assertEqual(code, 1)
+        self.assertIn("in commits of their own", out)
+
+    def test_moving_a_test_out_of_qa_is_a_mixed_commit(self):
+        self.git("mv", "qa/acceptance/a.qa.ts", "web/a.test.ts")
+        self.git("commit", "-qm", "move")
+        self.assertEqual(self.guard()[0], 1)
+
+    def test_tests_changed_inside_a_merge_are_named(self):
+        self.commit({"qa/acceptance/a.qa.ts": "lane\ntwo\nthree\n"})
+        self.git("checkout", "-q", "main")
+        self.commit({"qa/acceptance/a.qa.ts": "main\ntwo\nthree\n"})
+        self.git("checkout", "-q", "lane")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.git("merge", "-q", "main")
+        self.commit({"qa/acceptance/a.qa.ts": "by hand\ntwo\nthree\n"})
+        code, out = self.guard()
+        self.assertEqual(code, 0, out)
+        self.assertIn("NOTE merge", out)

@@ -1,7 +1,7 @@
 # Products the factory runs. The orchestrator keeps this current.
-# Focus since 2026-12-21 (the owner): sc-radio and the Ableton lab work stay active, the other products are
-# paused; the free capacity goes to one commercial bet at a time (docs/process/bets.md). Ableton work runs in
-# lab mode (docs/process/threads.md) and has no row here.
+# Focus since 2026-12-28 (the owner): the only active product is the game (berlin-drive), run from its own
+# claude.ai project. Everything here is paused: sc-radio and the Ableton lab work since 2026-12-28, the rest
+# earlier. Ableton work runs in lab mode (docs/process/threads.md) and has no row here.
 - name: unfold
   repo: marrakunta/unfold
   local: ~/dev/unfold
@@ -12,8 +12,8 @@
   repo: marrakunta/sc-radio
   local: ~/dev/sc-radio
   what: Listen to one SoundCloud track together in sync; host creates a station, listeners join by link. Railway only.
-  status: active
-  current: specs 001-014 merged; accepted at G4: 009 (2026-12-18), 011 (2026-12-21), 012 and 013 (2026-12-22), 014 (2026-12-25), v1 = 001-007 (2026-12-28); 010 had G4 feedback, reworked by 011
+  status: paused
+  current: paused 2026-12-28 (the owner: only the game for now); specs 001-014 merged; accepted at G4: 009 (2026-12-18), 011 (2026-12-21), 012 and 013 (2026-12-22), 014 (2026-12-25), v1 = 001-007 (2026-12-28); 010 had G4 feedback, reworked by 011
 - name: phrases
   repo: marrakunta/phrases
   local: ~/dev/phrases

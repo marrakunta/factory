@@ -20,4 +20,4 @@ A tweak waits its turn in the queue like other work: being small is no reason to
 5. `PRODUCT.md` in the same PR when the owner would notice the change.
 6. The owner sees it on the stand. Several tweaks asked together are one PR and one look.
 
-What the script checks and what it cannot: `guard.py` refuses a `tweak` PR in which one commit changes QA tests together with other files, and still refuses QA tools there. It cannot tell the QA thread's commit from the build thread's (same git author), and the label is the PR author's claim. So on the small path QA's independence rests on the reviewer reading the `qa/acceptance/` diff, not on the guard.
+What the script checks and what it cannot: `guard.py` refuses a PR in which one commit changes QA tests together with other files, and still refuses QA tools there. It cannot tell the QA thread's commit from the build thread's (same git author), and the label is the PR author's claim. So here, as in every lane PR with QA commits, QA's independence rests on the reviewer reading the `qa/acceptance/` diff, not on the guard.

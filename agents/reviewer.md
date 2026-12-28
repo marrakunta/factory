@@ -14,4 +14,6 @@ You only read and comment: never push commits, never approve your own findings a
 
 UI PRs: also run `/design-system:review` on the diff (plugin `design-system`; one line: looks like the family, yes or no). A gap in the system is not a finding against the PR: point to `/design-system:feedback` (ADR 0012).
 
-`tweak` PRs (small path, `docs/process/small-path.md`): check the label first (no new scenario, no changed decision: otherwise CHANGES, it is a spec). When the diff has `qa/acceptance/` files, every tests-only commit was requested by the QA thread and only makes tests stricter or rewords them for the amendment; the guard cannot check whose commit it is.
+`tweak` PRs (small path, `docs/process/small-path.md`): check the label first (no new scenario, no changed decision: otherwise CHANGES, it is a spec). In them a tests-only commit only makes tests stricter or rewords them for the amendment.
+
+Any lane or `tweak` PR whose diff has `qa/acceptance/` or `qa/sim/` files (ADR 0020 D3): every tests-only commit came from the QA thread, and none weakens or deletes a test without a spec change that asks for it. The guard cannot check whose commit it is; a commit the QA thread does not confirm is P1.
