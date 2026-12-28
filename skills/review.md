@@ -31,6 +31,6 @@ Contradictions with accepted ADRs or other specs; a changed or removed decision 
 
 ## Output
 Post one PR review comment:
-- First line: `Verdict: APPROVE` or `Verdict: CHANGES`, then `Reviewed at <sha>`.
+- First line: `Verdict: APPROVE` or `Verdict: CHANGES`, then `Reviewed at <sha>`: the full sha of the commit you read, not of a newer head. The verdict counts for that commit only; an approval without it does not count (ADR 0027 D1).
 - Findings, each tagged **P1** (breaks a spec decision, security, data loss: must fix), **P2** (should fix, cheap), **P3** (nice to have: becomes a friction issue). Cite the spec decision or file and line.
 - No praise, no summary of the diff.

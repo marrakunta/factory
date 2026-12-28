@@ -164,6 +164,8 @@ def review_brief(repo: str, number: str) -> str:
         f"# Review {repo}#{number}: {pr['title']}",
         f"Mode: {mode}. Model: {model}. Head: {pr['headSha']}. "
         f"Changed lines: {pr['changedLines']}. Files: {', '.join(files)}",
+        f"Your review starts with 'Verdict: APPROVE' or 'Verdict: CHANGES' and, on the next line, 'Reviewed at {pr['headSha']}' "
+        "(if you read another commit, that one): it counts for that commit only (ADR 0027).",
         "## PR description\n" + pr["body"],
         excerpts(repo, pr["title"] + "\n" + pr["body"]),
         "Get the diff with: gh api -H 'Accept: application/vnd.github.diff' "

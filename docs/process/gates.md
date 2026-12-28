@@ -27,7 +27,7 @@ The owner never merges, reviews or comments on PRs. For every gate there is one 
 
 **Checked first.** Every link, demo and prototype on a card was opened by the thread itself; the digest marks each claim **проверено** or **гипотеза** (ADR 0013 D6).
 
-After a yes, the same thread merges the PR (squash) and, for G3, first comments on the PR `G3 approved by the owner in chat: <link to their answer>` so `next_step.py` can see it. Several gates that are ready together in one thread may share one card; gates in different threads get one card each.
+After a yes, the same thread merges the PR (squash) with the command `next_step.py` printed, which pins the commit on the card (ADR 0027 D5; GitHub answers 409 when someone pushed since: that yes is void, run the script again), and, for G3, first comments on the PR `G3 approved by the owner in chat: <link to their answer>` so `next_step.py` can see it. Several gates that are ready together in one thread may share one card; gates in different threads get one card each.
 
 ## Status rides with the work
 There are no status-only PRs: nobody can merge them without the owner, and neither threads nor the coordinator can push main directly. `REPORT.md` and `projects.yaml` changes go inside the lane or spec PR they describe. G4 is the one exception, in two steps:

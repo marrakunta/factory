@@ -28,11 +28,15 @@ x
 """
 
 
+HEAD = "abc1234" + "d" * 33
+OLD = "01d5ba1" + "e" * 33  # an earlier commit of the same PR
+
+
 def pr(**kw):
     base = {"number": 5, "state": "OPEN", "labels": [{"name": "risk:low"}], "repo": "o/r",
             "statusCheckRollup": [{"name": "verify", "status": "COMPLETED", "conclusion": "SUCCESS"}],
-            "commits": [{"committedDate": "2026-01-01T10:00:00Z", "sha": "abc1234"}],
-            "comments": [], "reviews": [], "headRefName": "b", "headSha": "abc1234def",
+            "commits": [{"committedDate": "2026-01-01T09:30:00Z", "sha": OLD}, {"committedDate": "2026-01-01T10:00:00Z", "sha": HEAD}],
+            "comments": [], "reviews": [], "headRefName": "b", "headSha": HEAD, "requiredChecks": ["verify"],
             "title": "Lane T1: x", "body": FORM, "changedLines": 100}
     base.update(kw)
     return base
@@ -79,16 +83,16 @@ class NextStep(unittest.TestCase):
         self.assertNotIn("its changes make it", next_step.decide(pr()))  # no file list (old callers)
 
     def test_high_risk_gate_prints_the_card(self):
-        approved = [{"body": "Verdict: APPROVE", "createdAt": "2026-01-02T00:00:00Z"}]
+        approved = [{"body": f"Verdict: APPROVE\nReviewed at {HEAD}", "createdAt": "2026-01-02T00:00:00Z"}]
         out = next_step.decide(pr(labels=[{"name": "risk:high"}], comments=approved))
         self.assertTrue(out.startswith("NEEDS_OWNER"))
         self.assertIn("G3: разрешаешь смержить r#5?", out)
 
     def test_second_round_is_the_last_closing_delta_and_then_stops(self):
-        one = [{"body": "Verdict: CHANGES at abc1234 P1 x", "createdAt": "2026-01-01T01:00:00Z"}]
+        one = [{"body": "Verdict: CHANGES at 01d5ba1 P1 x", "createdAt": "2026-01-01T01:00:00Z"}]
         p = pr(labels=[{"name": "risk:medium"}], comments=one, body=FORM.replace("Risk: low", "Risk: medium"),
                commits=[{"committedDate": "2026-01-01T03:00:00Z", "sha": "def5678"}])
-        self.assertIn("review mode closing delta (abc1234..", next_step.decide(p))
+        self.assertIn("review mode closing delta (01d5ba1..", next_step.decide(p))
         two = one + [{"body": "Verdict: CHANGES P1", "createdAt": "2026-01-01T04:00:00Z"}]
         medium = FORM.replace("Risk: low", "Risk: medium")
         handover = next_step.decide(pr(labels=[{"name": "risk:medium"}], comments=two, body=medium))
@@ -106,8 +110,9 @@ class NextStep(unittest.TestCase):
     def test_ready_puts_every_mergeable_pr_on_one_card(self):
         h = {"head": {"sha": "abc123"}}
         prs = {"o/a": [{"number": 1, **h}, {"number": 2, **h}, {"number": 3, "draft": True, **h}], "o/b": [{"number": 7, **h}]}
-        answers = {("1", "o/a"): "ACTION: gh api -X PUT repos/o/a/pulls/1/merge", ("2", "o/a"): "WAIT: CI running on PR #2.",
-                   ("7", "o/b"): "ACTION: gh api -X PUT repos/o/b/pulls/7/merge"}
+        merge = next_step.merge_command
+        answers = {("1", "o/a"): f"ACTION: {merge('o/a', 1, 'abc123')}\nThen, optional", ("2", "o/a"): "WAIT: CI running on PR #2.",
+                   ("7", "o/b"): f"ACTION: {merge('o/b', 7, 'abc123')}\nThen, optional"}
         orig = (next_step.gh_api, next_step.gh_pr, next_step.decide)
         next_step.gh_api = lambda path: prs[path.split("/pulls")[0].removeprefix("repos/")]
         next_step.gh_pr = lambda n, repo: (n, repo)
@@ -244,31 +249,31 @@ class NextStep(unittest.TestCase):
                       next_step.decide(pr(labels=[{"name": "risk:medium"}])))
 
     def test_second_round_is_delta(self):
-        reviews = [{"body": "Verdict: CHANGES\n- **P1** x", "submittedAt": "2026-01-01T09:00:00Z", "commit": "0ld5ha1"}]
+        reviews = [{"body": "Verdict: CHANGES\n- **P1** x", "submittedAt": "2026-01-01T09:00:00Z", "commit": OLD}]
         out = next_step.decide(pr(reviews=reviews))  # the fix commit is newer than the CHANGES verdict
-        self.assertIn("review mode closing delta (0ld5ha1..", out)
+        self.assertIn("review mode closing delta (01d5ba1", out)
 
     def test_low_risk_p2_only_fixes_merge_without_rereview(self):
-        reviews = [{"body": "Verdict: CHANGES\n- **P2** a.py:3 rename", "submittedAt": "2026-01-01T09:00:00Z"}]
+        reviews = [{"body": "Verdict: CHANGES\n- **P2** a.py:3 rename", "submittedAt": "2026-01-01T09:00:00Z", "commit": OLD}]
         self.assertTrue(next_step.decide(pr(reviews=reviews)).startswith("ACTION: gh api -X PUT"))
 
     def test_low_risk_p1_fixes_get_delta_review(self):
-        reviews = [{"body": "Verdict: CHANGES\n- **P1** a.py:3 breaks §2.4", "submittedAt": "2026-01-01T09:00:00Z"}]
+        reviews = [{"body": "Verdict: CHANGES\n- **P1** a.py:3 breaks §2.4", "submittedAt": "2026-01-01T09:00:00Z", "commit": OLD}]
         self.assertIn("review mode closing delta", next_step.decide(pr(reviews=reviews)))
 
     def test_any_p1_mention_forces_delta_review(self):
         for text in ["**P1: breaks §2.4**", "P1: breaks §2.4", "**P1:** breaks", "1. P1 breaks"]:
-            reviews = [{"body": f"Verdict: CHANGES\n{text}", "submittedAt": "2026-01-01T09:00:00Z"}]
+            reviews = [{"body": f"Verdict: CHANGES\n{text}", "submittedAt": "2026-01-01T09:00:00Z", "commit": OLD}]
             self.assertIn("review mode closing delta", next_step.decide(pr(reviews=reviews)), text)
 
     def test_medium_risk_fixes_always_get_delta_review(self):
-        reviews = [{"body": "Verdict: CHANGES\n- **P2** x", "submittedAt": "2026-01-01T09:00:00Z"}]
+        reviews = [{"body": "Verdict: CHANGES\n- **P2** x", "submittedAt": "2026-01-01T09:00:00Z", "commit": OLD}]
         body = FORM.replace("Risk: low", "Risk: medium")
         out = next_step.decide(pr(reviews=reviews, labels=[{"name": "risk:medium"}], body=body))
         self.assertIn("review mode closing delta", out)
 
     def test_merge_and_branch_delete_are_separate(self):
-        reviews = [{"body": "Verdict: APPROVE", "submittedAt": "2026-01-01T11:00:00Z"}]
+        reviews = [{"body": "Verdict: APPROVE", "submittedAt": "2026-01-01T11:00:00Z", "commit": HEAD}]
         out = next_step.decide(pr(reviews=reviews))
         first, second, third = out.split("\n")
         self.assertTrue(first.startswith("ACTION: gh api -X PUT"))
@@ -283,6 +288,195 @@ class NextStep(unittest.TestCase):
     def test_spec_pr_with_unmarked_door_goes_back_before_review(self):
         out = next_step.decide(pr(title="Spec 005: x", doorProblems=["specs/005-x.md: §2.1 touches data model"]))
         self.assertTrue(out.startswith("ACTION: send to the thread that opened PR #5: mark one-way doors"))
+
+
+def check(name, conclusion="SUCCESS", **kw):
+    return {"name": name, "status": "COMPLETED", "conclusion": conclusion, **kw}
+
+
+def comment(body, at="2026-01-01T12:00:00Z"):
+    return {"body": body, "createdAt": at}
+
+
+class EvidenceForThisHead(unittest.TestCase):
+    """ADR 0027: a merge rests only on a review and checks of exactly the commit being merged."""
+    MEDIUM = {"labels": [{"name": "risk:medium"}], "body": FORM.replace("Risk: low", "Risk: medium")}
+    MERGE = "ACTION: gh api -X PUT"
+    QA = ["verify", *next_step.QA_REQUIRED]
+
+    def approve(self, sha, **kw):
+        return comment(f"Verdict: APPROVE\nReviewed at {sha}", **kw)
+
+    # D1, D2: the verdict
+    def test_approve_of_another_commit_does_not_merge(self):
+        for sha in (OLD, "f" * 40):  # newer than the head by time, but about other code
+            out = next_step.decide(pr(comments=[self.approve(sha)], **self.MEDIUM))
+            self.assertIn("reviewer thread", out)
+            self.assertIn(f"The last APPROVE is for {sha[:12]}, not for the head {HEAD[:12]}", out)
+
+    def test_approve_of_the_head_merges_even_when_the_commit_date_is_later(self):
+        for sha in (HEAD, HEAD[:7], f"`{HEAD[:12]}`"):
+            out = next_step.decide(pr(comments=[self.approve(sha, at="2026-01-01T01:00:00Z")], **self.MEDIUM))
+            self.assertTrue(out.startswith(self.MERGE), out)
+
+    def test_the_commit_the_reviewer_read_beats_the_one_github_filed_it_under(self):
+        late = {"body": f"Verdict: APPROVE\nReviewed at {OLD}", "submittedAt": "2026-01-01T12:00:00Z", "commit": HEAD}
+        self.assertIn("reviewer thread", next_step.decide(pr(reviews=[late], **self.MEDIUM)))
+        plain = late | {"body": "**Verdict: APPROVE** (tests only)"}
+        self.assertTrue(next_step.decide(pr(reviews=[plain], **self.MEDIUM)).startswith(self.MERGE))
+
+    def test_a_comment_verdict_without_a_commit_counts_only_against_the_merge(self):
+        out = next_step.decide(pr(comments=[comment("Verdict: APPROVE")], **self.MEDIUM))
+        self.assertIn("names no commit", out)
+        out = next_step.decide(pr(comments=[self.approve(HEAD), comment("Verdict: CHANGES\nP1 x", "2026-01-01T13:00:00Z")], **self.MEDIUM))
+        self.assertIn("fix the P1 findings", out)
+
+    def test_later_changes_on_another_commit_are_not_outvoted(self):
+        out = next_step.decide(pr(comments=[self.approve(HEAD), comment(f"Verdict: CHANGES at {OLD}\nP1 x", "2026-01-01T13:00:00Z")], **self.MEDIUM))
+        self.assertIn("closing delta", out)
+
+    def test_a_quoted_verdict_is_not_a_verdict(self):
+        body = f"Verdict: CHANGES\nReviewed at {HEAD}\n- P1 x; the last round said Verdict: APPROVE"
+        self.assertIn("fix the P1 findings", next_step.decide(pr(comments=[comment(body)], **self.MEDIUM)))
+        self.assertEqual(next_step.verdicts(pr(comments=[comment("> Verdict: APPROVE\nthanks, fixed")])), [])
+
+    def test_low_risk_exception_needs_a_review_of_a_commit_of_this_pr(self):
+        self.assertTrue(next_step.decide(pr(comments=[self.approve(OLD)])).startswith(self.MERGE))
+        self.assertIn("reviewer thread", next_step.decide(pr(comments=[self.approve("f" * 40)])))
+        self.assertIn("reviewer thread", next_step.decide(pr(comments=[comment("Verdict: APPROVE")])))
+        red = pr(comments=[self.approve(OLD)], statusCheckRollup=[check("verify", "FAILURE")])
+        self.assertIn("fix failing checks", next_step.decide(red))  # the exception is about the review only
+
+    def test_g3_yes_must_follow_the_review_of_this_head(self):
+        high = {"labels": [{"name": "risk:high"}], "body": FORM.replace("Risk: low", "Risk: high")}
+        yes = comment("G3 approved by the owner in chat: link", "2026-01-01T12:30:00Z")
+        self.assertTrue(next_step.decide(pr(comments=[self.approve(HEAD), yes], **high)).startswith(self.MERGE))
+        again = next_step.decide(pr(comments=[self.approve(OLD), yes, self.approve(HEAD, at="2026-01-01T13:00:00Z")], **high))
+        self.assertTrue(again.startswith("NEEDS_OWNER"))
+        self.assertIn(f"-f sha={HEAD}", again)
+
+    # D3: GitHub's checks
+    def test_only_success_is_a_pass(self):
+        for bad in ("SKIPPED", "NEUTRAL", "STALE", "CANCELLED", "SOMETHING_NEW"):
+            state = next_step.checks_state(pr(statusCheckRollup=[check("verify", bad)]))
+            self.assertEqual(state, ("failed", [f"verify ({bad.lower()})"]))
+            self.assertNotIn("/merge", next_step.decide(pr(statusCheckRollup=[check("verify", bad)], comments=[self.approve(HEAD)])))
+        self.assertEqual(next_step.checks_state(pr(statusCheckRollup=[check("verify", None)]))[0], "pending")
+
+    def test_named_skips_do_not_block(self):
+        rollup = [check("core-linux"), check("app-ios", "SKIPPED"), check("core-macos", "SKIPPED")]  # phrases
+        self.assertEqual(next_step.checks_state(pr(statusCheckRollup=rollup)), ("passed", []))
+
+    def test_the_repos_own_suite_is_required(self):
+        rollup = [check(n) for n in next_step.QA_REQUIRED]
+        self.assertEqual(next_step.checks_state(pr(statusCheckRollup=rollup, requiredChecks=self.QA)), ("missing", ["verify"]))
+        self.assertEqual(next_step.main_check("repos/marrakunta/factory"), "process")
+        self.assertEqual(next_step.main_check("repos/marrakunta/sc-radio"), "verify")
+
+    # D5: the merge command
+    def test_every_merge_command_pins_the_head(self):
+        out = next_step.decide(pr(comments=[self.approve(HEAD)]))
+        self.assertEqual(out.splitlines()[0], f"ACTION: gh api -X PUT repos/o/r/pulls/5/merge -f merge_method=squash -f sha={HEAD}")
+
+    # D4: Local CI
+    def local(self, lines, sha=HEAD, at="2026-01-01T12:00:00Z", head="## Local CI (Actions off) at "):
+        return comment(head + sha + "\n\n" + "\n".join(lines), at)
+
+    ALL = ["- verify: passed (`make verify`: 835 unit, 69 e2e)", "- `qa-guard`: passed", "* qa-trace: Passed", "- qa-acceptance: passed (181/181)"]
+
+    def state(self, *comments, rollup=(), **kw):
+        return next_step.checks_state(pr(statusCheckRollup=list(rollup), requiredChecks=self.QA, comments=list(comments), **kw))
+
+    def test_local_report_for_the_head_stands_in_when_github_ran_nothing(self):
+        self.assertEqual(self.state(self.local(self.ALL)), ("passed", []))
+        dead = [check(n, "FAILURE", neverStarted=True) for n in ("qa-guard", "qa-trace", "qa-acceptance", "qa-mutation")]
+        self.assertEqual(self.state(self.local(self.ALL), rollup=dead), ("passed", []))
+        out = next_step.decide(pr(statusCheckRollup=[], requiredChecks=self.QA, comments=[self.local(self.ALL), self.approve(HEAD)], **self.MEDIUM))
+        self.assertTrue(out.startswith(self.MERGE), out)
+
+    def test_local_report_for_another_commit_or_in_free_text_proves_nothing(self):
+        self.assertEqual(self.state(self.local(self.ALL, sha=OLD)), ("none", []))
+        self.assertEqual(self.state(comment(f"## Local CI (Actions budget out)\n\nHead {HEAD}: 129 tests passed")), ("none", []))
+        self.assertEqual(self.state(self.local(["All tests passed"], head="Notes. Local CI at ")), ("none", []))
+
+    def test_local_report_must_name_every_required_check(self):
+        self.assertEqual(self.state(self.local(self.ALL[:2])), ("missing", ["qa-trace", "qa-acceptance"]))
+        self.assertEqual(self.state(self.local(self.ALL[:2]), self.local(self.ALL[2:], at="2026-01-01T12:05:00Z")), ("passed", []))
+
+    def test_local_failure_blocks_until_a_later_report_corrects_it(self):
+        red = self.local([*self.ALL, "- verify: failed (1 of 835)"])
+        self.assertEqual(self.state(red), ("failed", ["verify (Local CI: failed)"]))
+        self.assertEqual(self.state(red, self.local(self.ALL[:1], at="2026-01-01T12:05:00Z")), ("passed", []))
+        self.assertEqual(self.state(self.local([*self.ALL, "- qa-mutation: failed (31%)"])), ("failed", ["qa-mutation (Local CI: failed)"]))
+
+    def test_local_skip_only_for_the_heavy_suites_of_a_docs_only_pr(self):
+        lines = ["- verify: skipped (docs only)", *self.ALL[1:3], "- qa-acceptance: skipped (docs only)"]
+        self.assertEqual(self.state(self.local(lines), files=["docs/focus.md", "REPORT.md"]), ("passed", []))
+        self.assertEqual(self.state(self.local(lines), files=["docs/focus.md", "src/a.ts"]),
+                         ("failed", ["verify (Local CI: skipped)", "qa-acceptance (Local CI: skipped)"]))
+        guard = [self.ALL[0], "- qa-guard: skipped", *self.ALL[2:]]
+        self.assertEqual(self.state(self.local(guard), files=["docs/focus.md"]), ("failed", ["qa-guard (Local CI: skipped)"]))
+
+    def test_local_report_never_overrides_what_github_ran(self):
+        red = [check("verify", "FAILURE"), *(check(n) for n in next_step.QA_REQUIRED)]
+        self.assertEqual(self.state(self.local(self.ALL), rollup=red), ("failed", ["verify"]))
+        no_guard = [check("verify"), check("qa-trace"), check("qa-acceptance")]
+        self.assertEqual(self.state(self.local(self.ALL), rollup=no_guard), ("missing", ["qa-guard"]))
+        no_suite = [check(n) for n in next_step.QA_REQUIRED]  # a product with no workflow for `make verify`
+        self.assertEqual(self.state(self.local(self.ALL[:1]), rollup=no_suite), ("passed", []))
+
+    def test_no_github_run_asks_for_the_form_and_the_blank_form_proves_nothing(self):
+        out = next_step.decide(pr(statusCheckRollup=[], requiredChecks=self.QA, actionsOff=True))
+        self.assertTrue(out.startswith("ACTION: GitHub Actions are off"), out)
+        self.assertTrue(next_step.decide(pr(statusCheckRollup=[], requiredChecks=self.QA)).startswith("WAIT"))
+        dead = [check("qa-guard", "FAILURE", neverStarted=True)]
+        self.assertTrue(next_step.decide(pr(statusCheckRollup=dead, requiredChecks=self.QA)).startswith("ACTION: PR #5 has no result for verify, qa-guard"))
+        form = out[out.index("Local CI at "):]
+        self.assertEqual(self.state(comment(form)), ("none", []))
+        self.assertEqual(self.state(comment(form.replace("<passed|failed|skipped>", "passed"))), ("passed", []))
+
+    def test_full_mutation_before_g4_may_run_locally(self):
+        gap = ["qa-mutation-full has no run on main in 48 h: dispatch it"]
+        kw = {"statusCheckRollup": [], "requiredChecks": self.QA, "qaCoverage": gap}
+        self.assertIn("last lane", next_step.decide(pr(comments=[self.local(self.ALL)], **kw)))
+        done = self.local([*self.ALL, "- qa-mutation-full: passed (74%)"])
+        self.assertIn("reviewer thread", next_step.decide(pr(comments=[done], **kw)))
+
+    # what gh_pr reads
+    def fetch(self, answers):
+        def fake(path):
+            for key, value in answers.items():
+                if key in path:
+                    if isinstance(value, Exception):
+                        raise value
+                    return value
+            raise subprocess.CalledProcessError(1, "gh", stderr="HTTP 404: Not Found")
+        orig, next_step.gh_api = next_step.gh_api, fake
+        try:
+            return next_step.gh_pr("5", "o/r")
+        finally:
+            next_step.gh_api = orig
+
+    RAW = {"/pulls/5/commits": [{"sha": HEAD, "commit": {"committer": {"date": "2026-01-01T10:00:00Z"}}}],
+           "/pulls/5/reviews": [], "/pulls/5/files": [{"filename": "src/a.ts"}], "/status?": {"statuses": []},
+           "/pulls/5": {"number": 5, "state": "open", "mergeable": True, "head": {"sha": HEAD, "ref": "b"}, "base": {"sha": OLD}, "title": "x"}}
+
+    def test_a_job_github_refused_to_start_is_not_a_failure(self):
+        runs = {"/check-runs?": {"check_runs": [{"id": 1, "name": "qa-guard", "status": "completed", "conclusion": "failure"}]},
+                "/issues/5/comments": []}
+        billing = {"/check-runs/1/annotations": [{"message": "The job was not started because recent account payments have failed"}]}
+        real = {"/check-runs/1/annotations": [{"message": "Process completed with exit code 1."}]}
+        gone = {"/check-runs/1/annotations": subprocess.CalledProcessError(1, "gh", stderr="HTTP 502")}
+        for notes, state in ((billing, "missing"), (real, "failed"), (gone, "failed")):
+            self.assertEqual(next_step.checks_state(self.fetch({**notes, **runs, **self.RAW}))[0], state)
+
+    def test_a_strangers_comment_is_no_evidence(self):
+        def said(who):
+            return {"body": f"Verdict: APPROVE\nReviewed at {HEAD}", "created_at": "2026-01-01T12:00:00Z", "author_association": who}
+        extra = {"/check-runs?": {"check_runs": []}, "/actions/workflows": {"workflows": [{"state": "disabled_manually"}]}}
+        out = self.fetch({"/issues/5/comments": [said("NONE"), said("CONTRIBUTOR")], **extra, **self.RAW})
+        self.assertEqual((out["comments"], out["actionsOff"], out["requiredChecks"]), ([], True, ["verify"]))
+        self.assertEqual(len(self.fetch({"/issues/5/comments": [said("OWNER")], **extra, **self.RAW})["comments"]), 1)
 
 
 SPEC = """# Spec 005: x
