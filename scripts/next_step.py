@@ -23,7 +23,7 @@ Evidence counts only for the commit it names (ADR 0027):
   checks    GitHub's results on the head, or, where GitHub ran nothing, a "Local CI at <sha>" comment
             in the form this script prints (docs/process/access.md)
 Gate G3 approval: the owner says yes in chat; the orchestrator then posts a PR comment
-starting with "G3 approved by the owner in chat" that links to their answer.
+starting with "G3 approved by the owner in chat for <sha on the card>" that links to their answer.
 """
 import json
 import re
@@ -306,7 +306,7 @@ LOCAL_COMMANDS = {
 }
 FULL_MUTATION = "qa-mutation-full"
 SHA = r"`?([0-9a-f]{7,40})\b"
-LOCAL_CI = re.compile(r"\A\W*Local CI\b[^\n]*?\bat " + SHA, re.IGNORECASE)
+LOCAL_CI = re.compile(r"\A[\s#*_]*Local CI\b[^\n]*?\bat " + SHA, re.IGNORECASE)
 LOCAL_RESULT = re.compile(r"^\s*[-*]\s+`?([\w-]+)`?:\s*(passed|failed|skipped)\b", re.MULTILINE | re.IGNORECASE)
 
 
@@ -411,8 +411,8 @@ VERDICT_SHA = re.compile(r"(?:Reviewed at|Verdict:[\s*_]*(?:APPROVE|CHANGES)[\s*
 def reviews_of(pr: dict) -> list[dict]:
     """Every review verdict, oldest first: {ts, verdict, sha, commit, body}.
 
-    sha is the commit the reviewer says they read. Only when the text names none is it the commit GitHub filed
-    the review under: that is the head at posting time, which may be newer than what was read (ADR 0027 D1)."""
+    sha is the commit the reviewer says they read. For CHANGES that names none it is the commit GitHub filed the
+    review under. Not for APPROVE: that is the head at posting time, maybe newer than what was read (ADR 0027 D1)."""
     found = []
     for item in (pr.get("comments") or []) + (pr.get("reviews") or []):
         body = item.get("body") or ""
@@ -420,8 +420,9 @@ def reviews_of(pr: dict) -> list[dict]:
         if not m:
             continue
         named = VERDICT_SHA.search(body)
+        filed = item.get("commit") if m.group(1) == "CHANGES" else None
         found.append({"ts": item.get("createdAt") or item.get("submittedAt") or "", "verdict": m.group(1),
-                      "sha": named.group(1) if named else item.get("commit"), "commit": item.get("commit"), "body": body})
+                      "sha": named.group(1) if named else filed, "body": body})
     return sorted(found, key=lambda r: (r["ts"], r["verdict"]))
 
 
@@ -432,23 +433,28 @@ def verdicts(pr: dict) -> list[tuple[str, str]]:
 
 def verdict_on_head(pr: dict) -> dict | None:
     """The review that decides about exactly this head, or None when it needs one.
-    CHANGES that names no commit or another one is never outvoted by an older APPROVE."""
+    CHANGES later than the approval of the head always stands, whatever commit it names and whatever follows it
+    about other commits: only a newer review of the head answers it."""
     reviews = reviews_of(pr)
-    if not reviews:
-        return None
-    last = reviews[-1]
-    if last["verdict"] == "CHANGES" and not last["sha"] and last["ts"] > last_commit_time(pr):
-        return last
-    on_head = [r for r in reviews if same_commit(pr["headSha"], r["sha"])]
-    if not on_head or (last["verdict"] == "CHANGES" and last is not on_head[-1]):
-        return None
-    return on_head[-1]
+    approved = max((i for i, r in enumerate(reviews) if r["verdict"] == "APPROVE" and same_commit(pr["headSha"], r["sha"])), default=-1)
+    changes = max((i for i, r in enumerate(reviews) if r["verdict"] == "CHANGES"), default=-1)
+    if approved > changes:
+        return reviews[approved]
+    if changes >= 0:
+        r = reviews[changes]
+        if same_commit(pr["headSha"], r["sha"]) or (not r["sha"] and r["ts"] > last_commit_time(pr)):
+            return r
+    return None
+
+
+G3_YES = re.compile(r"\A\s*G3 approved by the owner in chat for " + SHA)
 
 
 def owner_said_merge(pr: dict, after: str) -> bool:
+    """Gate G3: the yes names the head that was on the card, and came after its review (ADR 0027 D5)."""
     for c in pr.get("comments") or []:
-        body = (c.get("body") or "").strip()
-        if body.startswith("G3 approved by the owner in chat") and (c.get("createdAt") or "") > after:
+        m = G3_YES.match(c.get("body") or "")
+        if m and same_commit(pr["headSha"], m.group(1)) and (c.get("createdAt") or "") > after:
             return True
     return False
 
@@ -497,8 +503,13 @@ def fixes_need_no_rereview(pr: dict) -> bool:
     reviews = reviews_of(pr)
     if not reviews or risk_of(pr) != "low" or is_spec_pr(pr) or P1_FINDING.search(reviews[-1]["body"]):
         return False
-    known = [c.get("sha") or "" for c in pr.get("commits") or []] + [reviews[-1]["commit"] or ""]
-    return any(same_commit(c, reviews[-1]["sha"]) for c in known)
+
+    def place(review: dict) -> int:  # in the PR's commits; -1 when it is not there (another PR, or rebased away)
+        return next((i for i, c in enumerate(pr.get("commits") or []) if same_commit(c.get("sha") or "", review["sha"])), -1)
+
+    last = place(reviews[-1])
+    p1s = [r for r in reviews[:-1] if r["verdict"] == "CHANGES" and P1_FINDING.search(r["body"])]
+    return last >= 0 and all(0 <= place(r) < last for r in p1s)  # an earlier P1 was answered by a review of newer code
 
 
 def end_of_spec(pr: dict) -> bool:
@@ -625,7 +636,7 @@ def decide(pr: dict) -> str:
         return f"ACTION: gh api -X POST repos/{pr['repo']}/pulls/{n}/ccr/ready_for_review"
 
     if pr.get("mergeable") == "CONFLICTING":
-        return f"ACTION: send to the thread that opened the PR (the lane's implementer thread for a lane): rebase PR #{n} on main and resolve conflicts."
+        return f"ACTION: send to the thread that opened the PR (the lane's implementer thread for a lane): merge main into PR #{n} and resolve conflicts (a rebase drops the commits its reviews name)."
 
     ci, failing = checks_state(pr)
     form = ("Run the checks on a clean checkout of exactly the head commit and post this as a PR comment, filled in "
@@ -647,8 +658,9 @@ def decide(pr: dict) -> str:
     if ci == "failed":
         return f"ACTION: send to the thread that opened the PR (the lane's implementer thread for a lane): fix failing checks on PR #{n}: {', '.join(failing)}."
 
-    # A full mutation run on this head counts wherever it ran: with Actions off nobody can dispatch it.
-    coverage = [c for c in pr.get("qaCoverage") or [] if not (c.startswith(FULL_MUTATION) and local_ci(pr).get(FULL_MUTATION) == "passed")]
+    # With Actions off nobody can dispatch the full mutation run, so a local one on this head counts.
+    coverage = [c for c in pr.get("qaCoverage") or [] if not (c.startswith(FULL_MUTATION) and local_ci(pr).get(FULL_MUTATION) == "passed"
+                                                             and local_may_prove(pr, FULL_MUTATION))]
     if coverage:
         return (f"ACTION: PR #{n} is a spec's last lane (it changes PRODUCT.md) but these scenarios have no live QA test: "
                 + ", ".join(coverage)
@@ -698,7 +710,7 @@ def decide(pr: dict) -> str:
     if risk == "high" and not owner_said_merge(pr, review["ts"]):
         return (f"NEEDS_OWNER: gate G3. PR #{n} is risk:high and approved by review. "
                 "The thread that merges this PR posts the G3 decision card in its own thread. Only after their own yes, comment "
-                "'G3 approved by the owner in chat: <link>' on the PR and run this again.\n"
+                f"'G3 approved by the owner in chat for {pr['headSha']}: <link>' on the PR (the head on this card, not a newer one) and run this again.\n"
                 + card([f"{pr['repo']}#{n}"], "G3", [merge_command(pr["repo"], n, pr["headSha"])]))
 
     return (f"ACTION: {merge_command(pr['repo'], n, pr['headSha'])}\n"

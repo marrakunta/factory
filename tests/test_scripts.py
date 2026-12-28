@@ -273,7 +273,7 @@ class NextStep(unittest.TestCase):
         self.assertIn("review mode closing delta", out)
 
     def test_merge_and_branch_delete_are_separate(self):
-        reviews = [{"body": "Verdict: APPROVE", "submittedAt": "2026-01-01T11:00:00Z", "commit": HEAD}]
+        reviews = [{"body": f"Verdict: APPROVE\nReviewed at {HEAD}", "submittedAt": "2026-01-01T11:00:00Z", "commit": HEAD}]
         out = next_step.decide(pr(reviews=reviews))
         first, second, third = out.split("\n")
         self.assertTrue(first.startswith("ACTION: gh api -X PUT"))
@@ -319,11 +319,12 @@ class EvidenceForThisHead(unittest.TestCase):
             out = next_step.decide(pr(comments=[self.approve(sha, at="2026-01-01T01:00:00Z")], **self.MEDIUM))
             self.assertTrue(out.startswith(self.MERGE), out)
 
-    def test_the_commit_the_reviewer_read_beats_the_one_github_filed_it_under(self):
+    def test_the_commit_github_filed_a_review_under_never_makes_an_approval(self):
         late = {"body": f"Verdict: APPROVE\nReviewed at {OLD}", "submittedAt": "2026-01-01T12:00:00Z", "commit": HEAD}
         self.assertIn("reviewer thread", next_step.decide(pr(reviews=[late], **self.MEDIUM)))
         plain = late | {"body": "**Verdict: APPROVE** (tests only)"}
-        self.assertTrue(next_step.decide(pr(reviews=[plain], **self.MEDIUM)).startswith(self.MERGE))
+        self.assertIn("names no commit", next_step.decide(pr(reviews=[plain], **self.MEDIUM)))
+        self.assertIn("fix the P1", next_step.decide(pr(reviews=[late | {"body": "Verdict: CHANGES\n- P1 x"}], **self.MEDIUM)))
 
     def test_a_comment_verdict_without_a_commit_counts_only_against_the_merge(self):
         out = next_step.decide(pr(comments=[comment("Verdict: APPROVE")], **self.MEDIUM))
@@ -334,6 +335,11 @@ class EvidenceForThisHead(unittest.TestCase):
     def test_later_changes_on_another_commit_are_not_outvoted(self):
         out = next_step.decide(pr(comments=[self.approve(HEAD), comment(f"Verdict: CHANGES at {OLD}\nP1 x", "2026-01-01T13:00:00Z")], **self.MEDIUM))
         self.assertIn("closing delta", out)
+        for body in (f"Verdict: CHANGES at {OLD}\nP1 x", "Verdict: CHANGES\nP1 x"):  # nor by an approval of something else after them
+            said = [self.approve(HEAD), comment(body, "2026-01-01T13:00:00Z"), self.approve(OLD, at="2026-01-01T14:00:00Z")]
+            self.assertNotIn("/merge", next_step.decide(pr(comments=said, **self.MEDIUM)))
+            self.assertNotIn("/merge", next_step.decide(pr(comments=said)))  # risk:low, ADR 0003 D9
+            self.assertTrue(next_step.decide(pr(comments=[*said, self.approve(HEAD, at="2026-01-01T15:00:00Z")], **self.MEDIUM)).startswith(self.MERGE))
 
     def test_a_quoted_verdict_is_not_a_verdict(self):
         body = f"Verdict: CHANGES\nReviewed at {HEAD}\n- P1 x; the last round said Verdict: APPROVE"
@@ -344,16 +350,26 @@ class EvidenceForThisHead(unittest.TestCase):
         self.assertTrue(next_step.decide(pr(comments=[self.approve(OLD)])).startswith(self.MERGE))
         self.assertIn("reviewer thread", next_step.decide(pr(comments=[self.approve("f" * 40)])))
         self.assertIn("reviewer thread", next_step.decide(pr(comments=[comment("Verdict: APPROVE")])))
+        rebased = {"body": f"Verdict: APPROVE\nReviewed at {'f' * 40}", "submittedAt": "2026-01-01T12:00:00Z", "commit": "f" * 40}
+        self.assertIn("reviewer thread", next_step.decide(pr(reviews=[rebased])))
         red = pr(comments=[self.approve(OLD)], statusCheckRollup=[check("verify", "FAILURE")])
         self.assertIn("fix failing checks", next_step.decide(red))  # the exception is about the review only
 
     def test_g3_yes_must_follow_the_review_of_this_head(self):
         high = {"labels": [{"name": "risk:high"}], "body": FORM.replace("Risk: low", "Risk: high")}
-        yes = comment("G3 approved by the owner in chat: link", "2026-01-01T12:30:00Z")
+        yes = comment(f"G3 approved by the owner in chat for {HEAD}: link", "2026-01-01T12:30:00Z")
         self.assertTrue(next_step.decide(pr(comments=[self.approve(HEAD), yes], **high)).startswith(self.MERGE))
         again = next_step.decide(pr(comments=[self.approve(OLD), yes, self.approve(HEAD, at="2026-01-01T13:00:00Z")], **high))
         self.assertTrue(again.startswith("NEEDS_OWNER"))
         self.assertIn(f"-f sha={HEAD}", again)
+
+    def test_g3_yes_for_another_head_or_none_is_void(self):
+        high = {"labels": [{"name": "risk:high"}], "body": FORM.replace("Risk: low", "Risk: high")}
+        for named in (f" for {OLD}", ""):  # the card showed OLD, HEAD was pushed and reviewed, then came the tap
+            yes = comment(f"G3 approved by the owner in chat{named}: link", "2026-01-01T12:30:00Z")
+            out = next_step.decide(pr(comments=[self.approve(HEAD), yes], **high))
+            self.assertTrue(out.startswith("NEEDS_OWNER"), out)
+        self.assertIn(f"in chat for {HEAD}: <link>", out)
 
     # D3: GitHub's checks
     def test_only_success_is_a_pass(self):
@@ -397,6 +413,7 @@ class EvidenceForThisHead(unittest.TestCase):
     def test_local_report_for_another_commit_or_in_free_text_proves_nothing(self):
         self.assertEqual(self.state(self.local(self.ALL, sha=OLD)), ("none", []))
         self.assertEqual(self.state(comment(f"## Local CI (Actions budget out)\n\nHead {HEAD}: 129 tests passed")), ("none", []))
+        self.assertEqual(self.state(self.local(self.ALL, head="> Local CI at ")), ("none", []))  # a quote
         self.assertEqual(self.state(self.local(["All tests passed"], head="Notes. Local CI at ")), ("none", []))
 
     def test_local_report_must_name_every_required_check(self):
@@ -441,6 +458,8 @@ class EvidenceForThisHead(unittest.TestCase):
         self.assertIn("last lane", next_step.decide(pr(comments=[self.local(self.ALL)], **kw)))
         done = self.local([*self.ALL, "- qa-mutation-full: passed (74%)"])
         self.assertIn("reviewer thread", next_step.decide(pr(comments=[done], **kw)))
+        on = kw | {"statusCheckRollup": [check(n) for n in self.QA]}  # Actions work: dispatch it
+        self.assertIn("last lane", next_step.decide(pr(comments=[done], **on)))
 
     # what gh_pr reads
     def fetch(self, answers):
