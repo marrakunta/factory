@@ -9,6 +9,7 @@
 ## Map
 - How the product works now, for the owner: `PRODUCT.md` (one page, Russian). The last lane of each spec updates it.
 - Why things are the way they are: `docs/adr/` (accepted decisions win over your preferences).
+- What matters now: `docs/focus.md` (the goal) and the open issues with a `queue:` label (the order).
 - What to build: `specs/` (numbered decisions and behaviours; cite them in code as `// spec 001 §2.3`).
 - Building blocks that exist: `docs/primitives.yaml`. Extend or reuse before adding new ones.
 - Status for the owner: `REPORT.md`. The process itself lives in the `factory` repo (`fleet.md`).
