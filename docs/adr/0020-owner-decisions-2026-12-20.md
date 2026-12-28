@@ -20,4 +20,4 @@ The owner made four process decisions on cards and in the project instructions o
 | Leave the repo as is until 2026-12-28 | No PR during the finish week | Threads briefed from the repo would start Fable threads and separate QA PRs against the owner's decisions |
 
 ## Consequences
-On 2026-12-28 D1 and D2 end by themselves: the next sync removes the paused notes unless the owner extends them. D3 needs the guard change above before the next spec runs with Actions on.
+On 2026-12-28 D1 and D2 end by themselves: the next sync removes the paused notes unless the owner extends them. _2026-12-28: D2 ended. For D1 the owner has an open card (extend, end, or specs only); the pause stays in force until he answers._ D3 needs the guard change above before the next spec runs with Actions on.
