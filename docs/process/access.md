@@ -22,5 +22,22 @@ Read when a step is blocked, or before planning work that needs GitHub, Railway 
 ## GitHub Actions (product CI)
 - Reaches the internet, including the stands. `stand-smoke` checks each deploy (`docs/process/stand-smoke.md`).
 - Has no Railway token and needs none: Railway deploys from GitHub on its own.
-- **Off until 2027-01-01.** The private-repo free minutes ran out on 2026-12-15, so every workflow in the product repos and `factory` is disabled until 2027-01-01 (owner's yes, 2026-12-16). Until then the thread that owns a PR runs `make verify` (and `make qa` when the spec needs it) in its own sandbox and posts a PR comment headed "Local CI (Actions budget out)" with the commands and results; that comment stands in for the checks. A new repo starts with Actions disabled too.
-- **On 2027-01-01** re-enable each workflow (`gh api -X PUT repos/<owner>/<repo>/actions/workflows/<id>/enable`) and run the full CI on `main` of every product before the next lane starts. Set an Actions spending cap first (the owner, 2026-12-18: no paid minutes before January) and look at the use after a week. In `music-bio` enabling is not enough: its `ci.yml` runs only by hand, so put back the `pull_request:` and `push: branches: [main]` triggers too (its header comment says so).
+- **Off until 2027-01-01.** The private-repo free minutes ran out on 2026-12-15, so every workflow in the product repos and `factory` is disabled until 2027-01-01 (owner's yes, 2026-12-16). Until then the thread that owns a PR runs `make verify` (and `make qa` when the spec needs it) in its own sandbox and posts the result as a PR comment in the form below; `next_step.py` reads it in place of the checks. A new repo starts with Actions disabled too.
+- **On 2027-01-01** re-enable each workflow (`gh api -X PUT repos/<owner>/<repo>/actions/workflows/<id>/enable`) and run the full CI on `main` of every product before the next lane starts. Set an Actions spending cap first (the owner, 2026-12-18: no paid minutes before January) and look at the use after a week. In `music-bio` enabling is not enough: its `ci.yml` runs only by hand, so put back the `pull_request:` and `push: branches: [main]` triggers too (its header comment says so). `berlin-drive` has no workflow for `make verify` at all: add one, until then its `verify` keeps coming from a Local CI report.
+
+## Local CI report (ADR 0027 D4)
+`next_step.py <pr>` prints this form with the head and the checks the PR needs. Run the checks on a clean checkout of exactly that commit, fill it in and post it as a comment on the PR:
+
+```
+Local CI at <full sha of the head>
+- verify: passed (`make verify`: 835 unit, 69 e2e)
+- qa-guard: passed (`python3 qa/tools/guard.py --base origin/main --labels risk:medium`: 0 problems)
+- qa-trace: passed (`python3 qa/tools/trace.py`: no unknown tags)
+- qa-acceptance: passed (`make qa`: 181 of 181, 4 only on the re-run)
+```
+- The first line starts the comment; each check is one line with `passed`, `failed` or `skipped`, then what ran. Notes go below in any words.
+- A product without `qa/` needs only `verify`; `factory` needs only `process`.
+- `skipped` counts only for `verify` and `qa-acceptance`, and only when the PR changes nothing but documents. The script checks the files itself.
+- It counts for that commit only. After a push, also a merge of main, run the checks again. A later report for the same commit corrects an earlier one check by check.
+- Before G4, with nobody able to dispatch `qa-mutation-full`: `- qa-mutation-full: passed (<score>)`.
+- Where GitHub did run a check, its result wins. A red check whose job GitHub refused to start (billing) is not a result.

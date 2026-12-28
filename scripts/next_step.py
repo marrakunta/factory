@@ -17,10 +17,13 @@ Output starts with one keyword:
   NEEDS_OWNER  stop this lane and add the item to "Needs you" in REPORT.md
   DONE         the PR is finished
 
-Needs the GitHub CLI (`gh`) logged in; uses only `gh api` (REST). Review verdicts are read from PR comments
-that contain "Verdict: APPROVE" or "Verdict: CHANGES" (see the review skill).
+Needs the GitHub CLI (`gh`) logged in; uses only `gh api` (REST).
+Evidence counts only for the commit it names (ADR 0027):
+  verdict   a line "Verdict: APPROVE" or "Verdict: CHANGES" plus "Reviewed at <sha>" (skills/review.md)
+  checks    GitHub's results on the head, or, where GitHub ran nothing, a "Local CI at <sha>" comment
+            in the form this script prints (docs/process/access.md)
 Gate G3 approval: the owner says yes in chat; the orchestrator then posts a PR comment
-starting with "G3 approved by the owner in chat" that links to their answer.
+starting with "G3 approved by the owner in chat for <sha on the card>" that links to their answer.
 """
 import json
 import re
@@ -31,6 +34,8 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.append(str(Path(__file__).resolve().parent.parent / "templates" / "qa" / "tools"))
+import ci_scope  # noqa: E402  (factory's own copy: what counts as "docs only")
 import door_check  # noqa: E402
 import risk_tier  # noqa: E402
 
@@ -137,7 +142,8 @@ def full_mutation_missing(base: str) -> list[str]:
     if latest and time.time() - calendar.timegm(time.strptime(latest, "%Y-%m-%dT%H:%M:%SZ")) < 48 * 3600:
         return []
     return [f"qa-mutation-full has no run on main in 48 h: gh api -X POST {base}/actions/workflows/qa-mutation-full.yml/dispatches "
-            "-f ref=main, then put its score in the G4 digest"]
+            "-f ref=main, then put its score in the G4 digest (Actions off: run `python3 qa/tools/mutate_changed.py --all --report-only` "
+            f"and add the line '- {FULL_MUTATION}: passed (<score>)' to the Local CI comment)"]
 
 
 def has_qa(base: str, sha: str) -> bool:
@@ -147,6 +153,29 @@ def has_qa(base: str, sha: str) -> bool:
         return True
     except subprocess.CalledProcessError as e:
         return "404" not in (e.stderr or "") and "Not Found" not in (e.stderr or "")  # fail closed: only a 404 means no qa/
+
+
+def never_started(base: str, run: dict) -> bool:
+    """A red check whose job GitHub refused to start (minutes or billing). It says nothing about the code,
+    so it is not a result: not a failure, and never a pass (ADR 0027 D4)."""
+    if run.get("conclusion") != "failure":
+        return False
+    try:
+        notes = gh_api(f"{base}/check-runs/{run['id']}/annotations")
+    except subprocess.CalledProcessError:
+        return False  # fail closed: it stays a failure
+    return any("The job was not started because" in (n.get("message") or "") for n in notes)
+
+
+def actions_off(base: str) -> bool:
+    """No workflow of the repo can start by itself, so waiting for checks is pointless."""
+    try:
+        return not any(w.get("state") == "active" for w in gh_api(f"{base}/actions/workflows?per_page=100")["workflows"])
+    except subprocess.CalledProcessError:
+        return False
+
+
+TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}  # factory is public: a stranger's comment is no evidence (ADR 0027 D6)
 
 
 def gh_pr(number: str, repo: str | None = None) -> dict:
@@ -162,16 +191,16 @@ def gh_pr(number: str, repo: str | None = None) -> dict:
     for run in gh_list(f"{base}/commits/{sha}/check-runs"):
         checks.append({"name": run.get("name"), "status": run.get("status"),
                        "conclusion": run.get("conclusion"), "id": run.get("id") or 0,
-                       "startedAt": run.get("started_at") or ""})
+                       "startedAt": run.get("started_at") or "", "neverStarted": never_started(base, run)})
     for st in gh_api(f"{base}/commits/{sha}/status?per_page=100").get("statuses", []):
         checks.append({"context": st.get("context"), "state": st.get("state")})
 
     commits = [{"committedDate": c["commit"]["committer"]["date"], "sha": c["sha"]}
                for c in gh_list(f"{base}/pulls/{number}/commits")]
     comments = [{"body": c.get("body"), "createdAt": c.get("created_at")}
-                for c in gh_list(f"{base}/issues/{number}/comments")]
+                for c in gh_list(f"{base}/issues/{number}/comments") if c.get("author_association") in TRUSTED]
     reviews = [{"body": r.get("body"), "submittedAt": r.get("submitted_at"), "commit": r.get("commit_id")}
-               for r in gh_list(f"{base}/pulls/{number}/reviews")]
+               for r in gh_list(f"{base}/pulls/{number}/reviews") if r.get("author_association") in TRUSTED]
 
     files = gh_list(f"{base}/pulls/{number}/files")
     door_problems = []
@@ -193,6 +222,7 @@ def gh_pr(number: str, repo: str | None = None) -> dict:
         "mergeable": "CONFLICTING" if pr.get("mergeable_state") == "dirty" else "MERGEABLE",
         "labels": [{"name": label["name"]} for label in pr.get("labels", [])],
         "statusCheckRollup": checks,
+        "actionsOff": not checks and actions_off(base),
         "comments": comments,
         "reviews": reviews,
         "commits": commits,
@@ -208,7 +238,7 @@ def gh_pr(number: str, repo: str | None = None) -> dict:
         "files": [f["filename"] for f in files],
         "deletedDecisions": deleted_decisions(files),
         "lastLane": any(f["filename"] == "PRODUCT.md" for f in files),
-        "requiredChecks": list(QA_REQUIRED) if has_qa(base, pr["base"]["sha"]) else [],
+        "requiredChecks": [main_check(base)] + list(QA_REQUIRED) if has_qa(base, pr["base"]["sha"]) else [main_check(base)],
         "qaCoverage": qa_coverage(base, sha, pr.get("title", "") + "\n" + (pr.get("body") or ""))
                       if any(f["filename"] == "PRODUCT.md" for f in files) and not pr.get("merged_at") else [],
     }
@@ -258,30 +288,109 @@ def latest_checks(checks: list[dict]) -> list[dict]:
     return list(newest.values()) + rest
 
 
-def checks_state(pr: dict) -> tuple[str, list[str]]:
-    """Return ('none'|'pending'|'missing'|'failed'|'passed', check names).
+def main_check(repo: str) -> str:
+    """Name of the check that runs the repo's own suite (`make verify` in every product)."""
+    return "process" if repo.endswith("/factory") else "verify"
 
-    'missing': a check in pr["requiredChecks"] never reported (no branch protection on a private
-    free repo, so a guard that silently did not run would otherwise look green).
+
+MAIN_CHECK_JOBS = {"verify": {"verify", "core-linux"}}  # phrases names its `make verify` job core-linux
+# Jobs that a pull request skips by their own `if:`. Any other skipped check did not do its work (ADR 0027 D3).
+SKIPPED_ON_PURPOSE = {"core-macos", "app-ios"}  # phrases: macOS builds, dispatched by hand
+DOCS_MAY_SKIP = {"verify", "qa-acceptance"}  # the heavy suites ci_scope.py leaves out for a docs-only PR
+LOCAL_COMMANDS = {
+    "verify": "make verify",
+    "process": "python scripts/check_fleet.py && python -m unittest discover -s tests",
+    "qa-guard": "python3 qa/tools/guard.py --base origin/main --labels <the PR's labels>",
+    "qa-trace": "python3 qa/tools/trace.py",
+    "qa-acceptance": "make qa",
+}
+FULL_MUTATION = "qa-mutation-full"
+SHA = r"`?([0-9a-f]{7,40})\b"
+LOCAL_CI = re.compile(r"\A[\s#*_]*Local CI\b[^\n]*?\bat " + SHA, re.IGNORECASE)
+LOCAL_RESULT = re.compile(r"^\s*[-*]\s+`?([\w-]+)`?:\s*(passed|failed|skipped)\b", re.MULTILINE | re.IGNORECASE)
+
+
+def same_commit(head: str, sha: str | None) -> bool:
+    return bool(sha) and len(sha) >= 7 and head.startswith(sha)
+
+
+def local_ci(pr: dict) -> dict[str, str]:
+    """{check: passed|failed|skipped} from the "Local CI at <sha>" comments for exactly this head.
+    A later comment corrects an earlier one check by check; inside one comment the worse result counts."""
+    results: dict[str, str] = {}
+    for c in sorted(pr.get("comments") or [], key=lambda c: c.get("createdAt") or ""):
+        body = c.get("body") or ""
+        m = LOCAL_CI.match(body)
+        if not m or not same_commit(pr["headSha"], m.group(1).lower()):
+            continue
+        mine: dict[str, str] = {}
+        for name, result in LOCAL_RESULT.findall(body):
+            result = result.lower()
+            if mine.get(name) != "failed" and not (mine.get(name) == "skipped" and result == "passed"):
+                mine[name] = result
+        results |= mine
+    return results
+
+
+def local_ci_form(pr: dict, names: list[str]) -> str:
+    """The comment to post, with nothing filled in: as printed it proves nothing."""
+    lines = [f"- {n}: <passed|failed|skipped> (`{LOCAL_COMMANDS.get(n, n)}`: <counts>)" for n in names]
+    return "\n".join([f"Local CI at {pr['headSha']}", *lines])
+
+
+def github_ran(pr: dict) -> bool:
+    return any(c.get("name") and not c.get("neverStarted") for c in pr.get("statusCheckRollup") or [])
+
+
+def local_may_prove(pr: dict, name: str) -> bool:
+    """Where a Local CI line can stand in for GitHub's result (ADR 0027 D4): GitHub refused to start that check,
+    or ran nothing at all on this head. The repo's own suite also when no GitHub check carries it (a product may
+    have no workflow for it); the qa- checks not, because they judge the PR's author and GitHub was running."""
+    runs = [c for c in latest_checks(pr.get("statusCheckRollup") or [])
+            if c.get("name") in MAIN_CHECK_JOBS.get(name, {name})]
+    if runs:
+        return all(c.get("neverStarted") for c in runs)
+    return not github_ran(pr) or not name.startswith("qa-")
+
+
+def checks_state(pr: dict) -> tuple[str, list[str]]:
+    """Return ('none'|'pending'|'missing'|'failed'|'passed', check names) for the PR's head.
+
+    Only SUCCESS is a pass (ADR 0027 D3); an unknown or skipped result is not.
+    'missing': a check in pr["requiredChecks"] has no result, on GitHub or in a Local CI comment (no branch
+    protection on a private free repo, so a guard that silently did not run would otherwise look green).
     """
     checks = latest_checks(pr.get("statusCheckRollup") or [])
-    if not checks:
+    local = local_ci(pr)
+    if not checks and not local:
         return "none", []
-    failing, pending = [], False
+    failing, pending, passed = [], False, set()
     for c in checks:
+        if c.get("neverStarted"):
+            continue
         name = c.get("name") or c.get("context") or "check"
         status = (c.get("status") or "").upper()
         conclusion = (c.get("conclusion") or c.get("state") or "").upper()
-        if status in {"QUEUED", "IN_PROGRESS", "PENDING", "WAITING", "REQUESTED"} or conclusion in {"PENDING", "EXPECTED"}:
+        if not conclusion or conclusion in {"PENDING", "EXPECTED"} or status not in {"", "COMPLETED"}:
             pending = True
-        elif conclusion in {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"}:
-            failing.append(name)
+        elif conclusion == "SUCCESS":
+            passed.add(name)
+        elif conclusion == "SKIPPED" and name in SKIPPED_ON_PURPOSE:
+            continue
+        else:
+            failing.append(name if conclusion == "FAILURE" else f"{name} ({conclusion.lower()})")
+    for name, result in local.items():
+        if not local_may_prove(pr, name):
+            continue
+        if result == "passed" or (result == "skipped" and name in DOCS_MAY_SKIP and ci_scope.docs_only(pr.get("files") or [])):
+            passed.add(name)
+        elif result == "failed" or name in (pr.get("requiredChecks") or []):
+            failing.append(f"{name} (Local CI: {result})")
     if failing:
         return "failed", failing
     if pending:
         return "pending", []
-    reported = {c.get("name") or c.get("context") for c in checks}
-    absent = [n for n in pr.get("requiredChecks") or [] if n not in reported]
+    absent = [n for n in pr.get("requiredChecks") or [] if not passed & MAIN_CHECK_JOBS.get(n, {n})]
     if absent:
         return "missing", absent
     return "passed", []
@@ -295,23 +404,57 @@ def last_commit_time(pr: dict) -> str:
     return c.get("committedDate") or c.get("authoredDate") or ""
 
 
-def verdicts(pr: dict) -> list[tuple[str, str]]:
-    """All (timestamp, verdict) pairs from comments and reviews, oldest first."""
+VERDICT = re.compile(r"^[\s*_#]*Verdict:[\s*_]*(APPROVE|CHANGES)\b", re.MULTILINE)
+VERDICT_SHA = re.compile(r"(?:Reviewed at|Verdict:[\s*_]*(?:APPROVE|CHANGES)[\s*_]* at)[\s:*_]*" + SHA)
+
+
+def reviews_of(pr: dict) -> list[dict]:
+    """Every review verdict, oldest first: {ts, verdict, sha, commit, body}.
+
+    sha is the commit the reviewer says they read. For CHANGES that names none it is the commit GitHub filed the
+    review under. Not for APPROVE: that is the head at posting time, maybe newer than what was read (ADR 0027 D1)."""
     found = []
     for item in (pr.get("comments") or []) + (pr.get("reviews") or []):
         body = item.get("body") or ""
-        ts = item.get("createdAt") or item.get("submittedAt") or ""
-        if "Verdict: APPROVE" in body:
-            found.append((ts, "APPROVE"))
-        elif "Verdict: CHANGES" in body:
-            found.append((ts, "CHANGES"))
-    return sorted(found)
+        m = VERDICT.search(body)
+        if not m:
+            continue
+        named = VERDICT_SHA.search(body)
+        filed = item.get("commit") if m.group(1) == "CHANGES" else None
+        found.append({"ts": item.get("createdAt") or item.get("submittedAt") or "", "verdict": m.group(1),
+                      "sha": named.group(1) if named else filed, "body": body})
+    return sorted(found, key=lambda r: (r["ts"], r["verdict"]))
+
+
+def verdicts(pr: dict) -> list[tuple[str, str]]:
+    """All (timestamp, verdict) pairs from comments and reviews, oldest first."""
+    return [(r["ts"], r["verdict"]) for r in reviews_of(pr)]
+
+
+def verdict_on_head(pr: dict) -> dict | None:
+    """The review that decides about exactly this head, or None when it needs one.
+    CHANGES later than the approval of the head always stands, whatever commit it names and whatever follows it
+    about other commits: only a newer review of the head answers it."""
+    reviews = reviews_of(pr)
+    approved = max((i for i, r in enumerate(reviews) if r["verdict"] == "APPROVE" and same_commit(pr["headSha"], r["sha"])), default=-1)
+    changes = max((i for i, r in enumerate(reviews) if r["verdict"] == "CHANGES"), default=-1)
+    if approved > changes:
+        return reviews[approved]
+    if changes >= 0:
+        r = reviews[changes]
+        if same_commit(pr["headSha"], r["sha"]) or (not r["sha"] and r["ts"] > last_commit_time(pr)):
+            return r
+    return None
+
+
+G3_YES = re.compile(r"\A\s*G3 approved by the owner in chat for " + SHA)
 
 
 def owner_said_merge(pr: dict, after: str) -> bool:
+    """Gate G3: the yes names the head that was on the card, and came after its review (ADR 0027 D5)."""
     for c in pr.get("comments") or []:
-        body = (c.get("body") or "").strip()
-        if body.startswith("G3 approved by the owner in chat") and (c.get("createdAt") or "") > after:
+        m = G3_YES.match(c.get("body") or "")
+        if m and same_commit(pr["headSha"], m.group(1)) and (c.get("createdAt") or "") > after:
             return True
     return False
 
@@ -345,38 +488,28 @@ def form_gaps(pr: dict) -> list[str]:
 
 
 def last_reviewed_sha(pr: dict) -> str | None:
-    """The commit the latest review looked at: a review's commit id, or 'Reviewed at <sha>' in its text."""
-    best = ("", None)
-    for item in (pr.get("comments") or []) + (pr.get("reviews") or []):
-        body = item.get("body") or ""
-        if "Verdict:" not in body:
-            continue
-        ts = item.get("createdAt") or item.get("submittedAt") or ""
-        m = re.search(r"(?:Reviewed at|at) `?([0-9a-f]{7,40})`?", body)
-        sha = item.get("commit") or (m.group(1) if m else None)
-        if ts >= best[0]:
-            best = (ts, sha)
-    return best[1]
-
-
-def latest_review_body(pr: dict) -> str:
-    best = ("", "")
-    for item in (pr.get("comments") or []) + (pr.get("reviews") or []):
-        body = item.get("body") or ""
-        ts = item.get("createdAt") or item.get("submittedAt") or ""
-        if "Verdict:" in body and ts >= best[0]:
-            best = (ts, body)
-    return best[1]
+    """The commit the latest review looked at."""
+    reviews = reviews_of(pr)
+    return reviews[-1]["sha"] if reviews else None
 
 
 P1_FINDING = re.compile(r"\bP1\b")  # fail safe: any mention of P1 in the review means another round
 
 
 def fixes_need_no_rereview(pr: dict) -> bool:
-    """ADR 0003 D9: a risk:low code PR whose latest review had no P1 merges after its fixes without another round."""
-    body = latest_review_body(pr)
-    return (risk_of(pr) == "low" and not is_spec_pr(pr) and bool(body)
-            and not P1_FINDING.search(body))
+    """ADR 0003 D9, the one exception to "the verdict is for this head" (ADR 0027 D2): a risk:low code PR whose
+    latest review had no P1 merges after its fixes without another round. That review must name a commit of
+    this PR; the checks still have to pass on the new head."""
+    reviews = reviews_of(pr)
+    if not reviews or risk_of(pr) != "low" or is_spec_pr(pr) or P1_FINDING.search(reviews[-1]["body"]):
+        return False
+
+    def place(review: dict) -> int:  # in the PR's commits; -1 when it is not there (another PR, or rebased away)
+        return next((i for i, c in enumerate(pr.get("commits") or []) if same_commit(c.get("sha") or "", review["sha"])), -1)
+
+    last = place(reviews[-1])
+    p1s = [r for r in reviews[:-1] if r["verdict"] == "CHANGES" and P1_FINDING.search(r["body"])]
+    return last >= 0 and all(0 <= place(r) < last for r in p1s)  # an earlier P1 was answered by a review of newer code
 
 
 def end_of_spec(pr: dict) -> bool:
@@ -503,26 +636,37 @@ def decide(pr: dict) -> str:
         return f"ACTION: gh api -X POST repos/{pr['repo']}/pulls/{n}/ccr/ready_for_review"
 
     if pr.get("mergeable") == "CONFLICTING":
-        return f"ACTION: send to the thread that opened the PR (the lane's implementer thread for a lane): rebase PR #{n} on main and resolve conflicts."
+        return f"ACTION: send to the thread that opened the PR (the lane's implementer thread for a lane): merge main into PR #{n} and resolve conflicts (a rebase drops the commits its reviews name)."
 
     ci, failing = checks_state(pr)
+    form = ("Run the checks on a clean checkout of exactly the head commit and post this as a PR comment, filled in "
+            "(docs/process/access.md); a push after it needs a new run:\n")
     if ci == "none":
-        return f"WAIT: no CI checks reported on PR #{n} yet. If this persists, check the workflow exists and runs on pull_request."
+        names = pr.get("requiredChecks") or []
+        if pr.get("actionsOff"):
+            return f"ACTION: GitHub Actions are off for {pr['repo']}, so nothing has checked PR #{n}. " + form + local_ci_form(pr, names)
+        return (f"WAIT: no CI checks reported on PR #{n} yet. If this persists, check the workflow exists and runs on pull_request, "
+                "or run the checks yourself. " + form + local_ci_form(pr, names))
     if ci == "pending":
         return f"WAIT: CI running on PR #{n}. Run again in 2-5 minutes."
+    if ci == "missing" and all(local_may_prove(pr, name) for name in failing):
+        return (f"ACTION: PR #{n} has no result for {', '.join(failing)} on its head {pr['headSha'][:12]}: GitHub did not run them. "
+                + form + local_ci_form(pr, failing))
     if ci == "missing":
         return (f"WAIT: required check(s) never reported on PR #{n}: {', '.join(failing)}. Run again in 2-5 minutes; "
                 "if they stay absent the workflow did not run (check Actions): do not merge.")
     if ci == "failed":
         return f"ACTION: send to the thread that opened the PR (the lane's implementer thread for a lane): fix failing checks on PR #{n}: {', '.join(failing)}."
 
-    if pr.get("qaCoverage"):
+    # With Actions off nobody can dispatch the full mutation run, so a local one on this head counts.
+    coverage = [c for c in pr.get("qaCoverage") or [] if not (c.startswith(FULL_MUTATION) and local_ci(pr).get(FULL_MUTATION) == "passed"
+                                                             and local_may_prove(pr, FULL_MUTATION))]
+    if coverage:
         return (f"ACTION: PR #{n} is a spec's last lane (it changes PRODUCT.md) but these scenarios have no live QA test: "
-                + ", ".join(pr["qaCoverage"])
+                + ", ".join(coverage)
                 + ". Pending ones: the lane deletes them from qa/pending.txt and makes the QA tests pass. Missing ones: "
                 "send them to the spec's QA thread. No review round and no G4 until this list is empty.")
 
-    head_time = last_commit_time(pr)
     all_verdicts = verdicts(pr)
     rounds = sum(1 for _, v in all_verdicts if v == "CHANGES")
     taken_over = any(lb.get("name") == TAKEOVER_LABEL for lb in pr.get("labels", []))
@@ -534,12 +678,11 @@ def decide(pr: dict) -> str:
         return (f"NEEDS_OWNER: PR #{n} failed review {rounds} times (round 2 is the last, ADR 0008 D3; a lane gets one more after a Fable takeover, ADR 0016 D3): a P1 is still open. "
                 "Summarise the disagreement in REPORT.md and put it in the next batch card as a question.")
 
-    current = [v for ts, v in all_verdicts if ts > head_time]
-    if not current and all_verdicts and fixes_need_no_rereview(pr):
-        current = ["APPROVE"]  # P2/P3 fixes on risk:low: CI green is enough (ADR 0003 D9)
-    if not current and not all_verdicts and end_of_spec(pr) and not pr.get("lastLane"):
-        current = ["APPROVE"]  # ADR 0006 D5: reviewed once, with the whole spec, in its last lane
-    if not current:
+    review = verdict_on_head(pr)
+    unreviewed_ok = ((not review and fixes_need_no_rereview(pr))  # P2/P3 fixes on risk:low: CI green is enough (ADR 0003 D9)
+                     # ADR 0006 D5: reviewed once, with the whole spec, in its last lane
+                     or (not all_verdicts and end_of_spec(pr) and not pr.get("lastLane")))
+    if not review and not unreviewed_ok:
         if is_spec_pr(pr) and pr.get("doorProblems"):
             return (f"ACTION: send to the thread that opened PR #{n}: mark one-way doors in the spec "
                     "before review (python factory/scripts/door_check.py <spec>): "
@@ -551,22 +694,26 @@ def decide(pr: dict) -> str:
                         + "; ".join(gaps) + ".")
         mode, model = review_plan(pr, len(all_verdicts))
         kind = "spec" if is_spec_pr(pr) else "code"  # ADR 0013 D3, ADR 0017 D1: one standing reviewer thread per product, kind and spec
+        stale = ""
+        if all_verdicts and all_verdicts[-1][1] == "APPROVE":
+            sha = last_reviewed_sha(pr)
+            stale = (f" The last APPROVE is for {sha[:12]}, not for the head {pr['headSha'][:12]}." if sha else
+                     " The last APPROVE names no commit, so it does not count: it needs the line 'Reviewed at <sha>'.")
         return (f"ACTION: send PR #{n} to the product's {kind}-reviewer thread for this spec (start one if there is none or it was quiet for 24 h), "
-                f"on {model}, review mode {mode}. The verdict goes back to the PR's owning thread. "
+                f"on {model}, review mode {mode}. The verdict goes back to the PR's owning thread.{stale} "
                 f"Brief: Follow factory/agents/reviewer.md. Your brief: "
                 f"python factory/scripts/brief.py review {n} --repo {pr['repo']}")
-    if current[-1] == "CHANGES":
+    if review and review["verdict"] == "CHANGES":
         return (f"ACTION: send to the thread that opened the PR (the lane's implementer thread for a lane): fix the P1 findings (and cheap P2) "
                 f"from the latest review on PR #{n}. Turn P3 into friction issues.")
 
-    approved_at = ([ts for ts, v in all_verdicts if ts > head_time and v == "APPROVE"] or [head_time])[-1]
-    if risk == "high" and not owner_said_merge(pr, approved_at):
+    if risk == "high" and not owner_said_merge(pr, review["ts"]):
         return (f"NEEDS_OWNER: gate G3. PR #{n} is risk:high and approved by review. "
                 "The thread that merges this PR posts the G3 decision card in its own thread. Only after their own yes, comment "
-                "'G3 approved by the owner in chat: <link>' on the PR and run this again.\n"
-                + card([f"{pr['repo']}#{n}"], "G3"))
+                f"'G3 approved by the owner in chat for {pr['headSha']}: <link>' on the PR (the head on this card, not a newer one) and run this again.\n"
+                + card([f"{pr['repo']}#{n}"], "G3", [merge_command(pr["repo"], n, pr["headSha"])]))
 
-    return (f"ACTION: gh api -X PUT repos/{pr['repo']}/pulls/{n}/merge -f merge_method=squash\n"
+    return (f"ACTION: {merge_command(pr['repo'], n, pr['headSha'])}\n"
             f"Then, optional (some sessions may not delete branches; skip on 403): "
             f"gh api -X DELETE repos/{pr['repo']}/git/refs/heads/{pr['headRefName']}\n"
             "If auto mode blocks the merge: do not retry. Post one card for every PR you are about to merge "
@@ -578,7 +725,12 @@ def short(ref: str) -> str:
     return ref.split("/", 1)[-1]
 
 
-def card(refs: list[str], gate: str = "merge") -> str:
+def merge_command(repo: str, number: int | str, sha: str) -> str:
+    """The only form of a merge this script prints: GitHub refuses it (409) when the head has moved (ADR 0027 D5)."""
+    return f"gh api -X PUT repos/{repo}/pulls/{number}/merge -f merge_method=squash -f sha={sha}"
+
+
+def card(refs: list[str], gate: str = "merge", commands: list[str] | None = None) -> str:
     """Decision card text that names the exact action and every target. Auto mode lets a merge
     through only when the user's own words name that action (docs/process/gates.md), so the
     option the owner taps must spell out the PRs, and the thread that posts the card merges them all."""
@@ -592,7 +744,9 @@ def card(refs: list[str], gate: str = "merge") -> str:
             f"  question: {question}\n"
             f"  option 0 (recommended): label '{label}', consequence 'Смержу {names} (squash) на зелёном CI.'\n"
             "  option 1: label 'Нет, сначала покажи', consequence 'Ничего не мержу, пришлю, что меняется.'\n"
-            "After their yes on option 0 this same thread merges exactly these PRs, each on green CI.")
+            "After their yes on option 0 this same thread merges exactly these PRs, each on green CI."
+            + ("\nMerge exactly the heads on the card (a push after the card, or a 409, voids the yes for that PR):\n"
+               + "\n".join(f"  {c}" for c in commands) if commands else ""))
 
 
 MERGE_READY = "ACTION: gh api -X PUT"
@@ -601,7 +755,7 @@ MERGE_READY = "ACTION: gh api -X PUT"
 def ready(repos: list[str]) -> str:
     """ADR 0008 D2: one merge card per batch. Every open PR in these repos whose next step is the merge
     goes on ONE card; the thread that posts it merges them all after the owner's yes."""
-    refs, notes, shas = [], [], []
+    refs, notes, commands = [], [], []
     for repo in repos:
         for pr in gh_api(f"repos/{repo}/pulls?state=open&per_page=50"):
             if pr.get("draft"):
@@ -609,16 +763,13 @@ def ready(repos: list[str]) -> str:
             answer = decide(gh_pr(str(pr["number"]), repo))
             if answer.startswith(MERGE_READY):
                 refs.append(f"{repo}#{pr['number']}")
-                shas.append(f"  {repo}#{pr['number']}: gh api -X PUT repos/{repo}/pulls/{pr['number']}/merge "
-                            f"-f merge_method=squash -f sha={pr['head']['sha']}")
+                commands.append(answer.splitlines()[0].removeprefix("ACTION: "))
             else:
                 notes.append(f"  {repo}#{pr['number']}: {answer.splitlines()[0][:110]}")
     head = "Not ready (stay out of this card):\n" + "\n".join(notes) if notes else "No other open PRs."
     if not refs:
         return "WAIT: nothing is ready to merge.\n" + head
-    pinned = ("After the yes, merge exactly the heads on the card (a push after the card voids the yes for that PR):\n"
-              + "\n".join(shas))
-    return card(refs) + "\n" + pinned + "\n" + head
+    return card(refs, commands=commands) + "\n" + head
 
 
 def main() -> None:
@@ -640,7 +791,11 @@ def main() -> None:
         if not refs or not all(re.fullmatch(r"[\w.-]+/[\w.-]+#\d+", r) for r in refs):
             print(__doc__)
             sys.exit(2)
-        print(card(refs, gate))
+        commands = []
+        for ref in refs:
+            repo, number = ref.split("#")
+            commands.append(merge_command(repo, number, gh_api(f"repos/{repo}/pulls/{number}")["head"]["sha"]))
+        print(card(refs, gate, commands))
         return
     repo = None
     if "--repo" in args:
