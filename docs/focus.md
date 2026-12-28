@@ -1,6 +1,6 @@
 # Фабрика: фокус
 
-_Статус: черновик, владелец ещё не подтвердил._
+_Статус: цель выбрал владелец 2026-12-28 (карточка)._
 <!-- Owner-facing, so in Russian, one page. The goal is the owner's: the coordinator proposes changes on one card. No task list here: the queue is this repo's issues with a `queue:` label (docs/process/prioritization.md). -->
 
 ## Зачем продукт
