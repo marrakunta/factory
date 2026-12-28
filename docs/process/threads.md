@@ -88,6 +88,6 @@ berlin-drive runs from its own claude.ai project since 2026-12-27, by the same r
 - Tails, weekly numbers, the failure list and the memory size limit: `docs/process/pulse.md` (ADR 0014).
 
 ## Morning standup (ADR 0015)
-- Weekdays at 08:44 Berlin a fresh Sonnet thread runs `skills/standup.md`: a report of at most 5 lines (done, in progress, stuck), then one card per decision and per tail (close / continue / postpone).
+- Weekdays at 08:44 Berlin a fresh Sonnet thread runs `skills/standup.md`: a report of at most 5 lines (done, in progress, stuck) and a queue block per active product, then one card per decision and per tail (close / continue / postpone).
 - Merge and gate cards stay in the owning thread; the standup links them. Threads that asked the owner something only in text get asked to post their card.
 - Finished threads are resolved without asking; a thread stale for 3+ days gets a card: close, park 7 days, or continue.

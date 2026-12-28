@@ -363,6 +363,9 @@ class InstallTest(unittest.TestCase):
                            capture_output=True)
             for f in ["settings.json", "hooks/guard.py", "hooks/format.py"]:
                 self.assertTrue((dest / ".claude" / f).exists(), f)
+            focus = (dest / "docs/focus.md").read_text()
+            self.assertTrue(focus.startswith("# p: focus"))
+            self.assertNotIn("{{", focus)
 
 
 if __name__ == "__main__":

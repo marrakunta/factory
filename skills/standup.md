@@ -28,4 +28,6 @@ Run on Sonnet in a fresh thread, weekdays at 08:44 Berlin. Read-only towards pro
 6. **Format**: first one report of at most 5 short lines in the owner's language: done since yesterday, in progress, stuck (threads linked by title, "closed myself: N threads" on the done line). Then the cards, one per decision, at most 7 a day (the most blocking and the oldest first; the rest as one line in the report), nothing else; the report never repeats what a card asks. Nothing open: one line, no cards.
 7. Resolve this thread when every card here is answered or superseded.
 
+**Queue block** (ADR 0026), in the same report under its 5 lines, for each active product that has a `docs/focus.md`, at most 4 short lines: the goal and what holds it back; now; next (the top three, in order); what changed since yesterday (came in, joined to existing, moved, closed), or "order unchanged". First empty `queue:inbox` by `skills/prioritize.md`. Placing items needs no card; only a change of the goal does. A `queue:later` or `queue:parked` item is not a tail.
+
 Never ask the owner to type an answer. Never repeat a card the owning thread already shows. No subagents.

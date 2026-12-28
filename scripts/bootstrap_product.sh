@@ -26,6 +26,7 @@ cp "$t/.claude/hooks/"*.py "$dest/.claude/hooks/"
 mkdir -p "$dest/.github/workflows"
 cp -R "$t/qa" "$dest/qa"
 for f in qa.yml qa-guard.yml qa-mutation-full.yml; do sed -e 's/{{WORKDIR}}/./g' "$t/github/workflows/$f" > "$dest/.github/workflows/$f"; done
+sed -e "s/{{NAME}}/$name/g" "$t/product-focus.md" > "$dest/docs/focus.md"
 for f in CLAUDE.md PRODUCT.md REPORT.md; do
   sed -e "s/{{NAME}}/$name/g" -e "s/{{ONE_LINE_DESCRIPTION}}/$desc/g" "$t/$f" > "$dest/$f"
 done

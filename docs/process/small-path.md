@@ -10,6 +10,8 @@ Yes when all hold:
 
 Otherwise it is a spec (`skills/spec.md`). When unsure, it is a spec. A lab study that enters a product is always a spec (`docs/process/threads.md`).
 
+A tweak waits its turn in the queue like other work: being small is no reason to go first (ADR 0026).
+
 ## How
 1. One PR labelled `tweak` and `risk:low`, owned by the build thread.
 2. The spec it changes gets a dated amendment in the same PR: the changed lines under `## Amendments`, each citing the decision or scenario it rewords. Nothing is deleted; the old wording is marked `superseded by amendment <date>`.
